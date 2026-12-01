@@ -1,0 +1,38 @@
+'use strict';
+const { spawn, exec } = require('child_process');
+const path = require('path'); const fs = require('fs');
+const ROOT = path.join(__dirname, '..');
+const exe = path.join(ROOT, 'release', 'MarkFlow-win32-x64', 'MarkFlow.exe');
+const fixture = path.join(ROOT, 'test', 'fixtures', 'stress-5MB.md');
+const PORT = 9223;
+const shot = path.join(__dirname, 'shots', '09-packaged-5MB.png');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function getTargets() { const r = await fetch('http://127.0.0.1:' + PORT + '/json/list'); return r.json(); }
+function killTree(pid) { try { exec('taskkill /PID ' + pid + ' /T /F', () => {}); } catch (_) {} }
+(async () => {
+  if (!fs.existsSync(exe)) { console.log('NO_EXE ' + exe); process.exit(3); }
+  const env = Object.assign({}, process.env); delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(exe, ['--no-sandbox', '--disable-gpu', '--remote-debugging-port=' + PORT, fixture], { stdio: 'ignore', env });
+  child.on('exit', c => console.log('CHILD_EXIT ' + c));
+  child.on('error', e => console.log('CHILD_ERR ' + e.message));
+  let targets = []; let lastErr = '';
+  for (let i = 0; i < 80; i++) { await sleep(500); try { targets = await getTargets(); if (targets.some(t => t.type === 'page' && /index\.html/.test(t.url))) break; } catch (e) { lastErr = e.message; } }
+  console.log('TARGETS ' + targets.length + ' lastErr=' + lastErr + ' urls=' + JSON.stringify(targets.map(t => t.type + ':' + t.url).slice(0, 4)));
+  const page = targets.find(t => t.type === 'page' && /index\.html/.test(t.url));
+  if (!page) { console.log('NO_PAGE'); killTree(child.pid); process.exit(4); }
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  let id = 0; const pending = new Map();
+  const send = (method, params) => new Promise((res, rej) => { const mid = ++id; pending.set(mid, { res, rej }); ws.send(JSON.stringify({ id: mid, method, params: params || {} })); });
+  ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result); } };
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  await send('Runtime.enable'); await send('Page.enable');
+  await sleep(4500);
+  const ev = await send('Runtime.evaluate', { expression: 'JSON.stringify({app:!!window.__app,blocks:window.__app?window.__app.blocks.length:0,nodes:window.__app?window.__app.virt.nodes.size:0,name:window.__app?window.__app.fileName:"",roundTrip:window.__app?(window.__app.serialize()===window.__app.originalText):false})', returnByValue: true });
+  console.log('PACKAGED_METRICS ' + ev.result.value);
+  const cap = await send('Page.captureScreenshot', { format: 'png' });
+  fs.mkdirSync(path.dirname(shot), { recursive: true });
+  fs.writeFileSync(shot, Buffer.from(cap.data, 'base64'));
+  console.log('SHOT_BYTES ' + fs.statSync(shot).size);
+  try { ws.close(); } catch (_) {}
+  killTree(child.pid); await sleep(600); process.exit(0);
+})().catch(e => { console.log('VERIFY_ERROR ' + e.message); process.exit(5); });

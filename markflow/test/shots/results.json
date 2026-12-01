@@ -1,0 +1,268 @@
+{
+  "pass": 31,
+  "fail": 0,
+  "results": [
+    {
+      "name": "app booted",
+      "ok": true
+    },
+    {
+      "name": "welcome has no stress button",
+      "ok": true,
+      "detail": [
+        "open",
+        "demo"
+      ]
+    },
+    {
+      "name": "demo round-trip lossless",
+      "ok": true,
+      "detail": {
+        "blocks": 38,
+        "nodes": 35,
+        "roundTrip": true,
+        "h1": true,
+        "code": true,
+        "table": true,
+        "task": true
+      }
+    },
+    {
+      "name": "demo WYSIWYG renders heading/code/table/task",
+      "ok": true,
+      "detail": {
+        "blocks": 38,
+        "nodes": 35,
+        "roundTrip": true,
+        "h1": true,
+        "code": true,
+        "table": true,
+        "task": true
+      }
+    },
+    {
+      "name": "demo DOM stays small",
+      "ok": true,
+      "detail": {
+        "nodes": 35
+      }
+    },
+    {
+      "name": "1MB opens (no ceiling)",
+      "ok": true,
+      "detail": {
+        "bytes": 1048580,
+        "blocks": 31175,
+        "nodes": 32,
+        "roundTrip": true,
+        "openMs": 41
+      }
+    },
+    {
+      "name": "1MB DOM stays small (<80 nodes)",
+      "ok": true,
+      "detail": {
+        "nodes": 32,
+        "blocks": 31175
+      }
+    },
+    {
+      "name": "1MB open < 6000ms",
+      "ok": true,
+      "detail": {
+        "openMs": 41
+      }
+    },
+    {
+      "name": "1MB scroll keeps DOM small",
+      "ok": true,
+      "detail": {
+        "midNodes": 40,
+        "endNodes": 29,
+        "scrollMs": 55,
+        "pct": 100
+      }
+    },
+    {
+      "name": "5MB opens (no ceiling)",
+      "ok": true,
+      "detail": {
+        "bytes": 5242900,
+        "blocks": 155871,
+        "nodes": 32,
+        "roundTrip": true,
+        "openMs": 160
+      }
+    },
+    {
+      "name": "5MB DOM stays small (<80 nodes)",
+      "ok": true,
+      "detail": {
+        "nodes": 32,
+        "blocks": 155871
+      }
+    },
+    {
+      "name": "5MB open < 6000ms",
+      "ok": true,
+      "detail": {
+        "openMs": 160
+      }
+    },
+    {
+      "name": "5MB scroll keeps DOM small",
+      "ok": true,
+      "detail": {
+        "midNodes": 40,
+        "endNodes": 29,
+        "scrollMs": 31,
+        "pct": 100
+      }
+    },
+    {
+      "name": "10MB opens (no ceiling)",
+      "ok": true,
+      "detail": {
+        "bytes": 10485800,
+        "blocks": 311741,
+        "nodes": 32,
+        "roundTrip": true,
+        "openMs": 342
+      }
+    },
+    {
+      "name": "10MB DOM stays small (<80 nodes)",
+      "ok": true,
+      "detail": {
+        "nodes": 32,
+        "blocks": 311741
+      }
+    },
+    {
+      "name": "10MB open < 6000ms",
+      "ok": true,
+      "detail": {
+        "openMs": 342
+      }
+    },
+    {
+      "name": "10MB scroll keeps DOM small",
+      "ok": true,
+      "detail": {
+        "midNodes": 40,
+        "endNodes": 29,
+        "scrollMs": 29,
+        "pct": 100
+      }
+    },
+    {
+      "name": "edit marks dirty + splices",
+      "ok": true,
+      "detail": {
+        "dirty": true,
+        "has": true,
+        "restored": true,
+        "blocks": 38
+      }
+    },
+    {
+      "name": "undo restores exactly",
+      "ok": true,
+      "detail": {
+        "dirty": true,
+        "has": true,
+        "restored": true,
+        "blocks": 38
+      }
+    },
+    {
+      "name": "source/live toggle",
+      "ok": true,
+      "detail": {
+        "isSrc": true,
+        "isLive": true
+      }
+    },
+    {
+      "name": "individual table/task toggles work",
+      "ok": true,
+      "detail": {
+        "off": true,
+        "on": true,
+        "ti": 22
+      }
+    },
+    {
+      "name": "settings exposes all extension toggles",
+      "ok": true
+    },
+    {
+      "name": "typora themes loaded",
+      "ok": true,
+      "detail": [
+        "github",
+        "newsprint",
+        "night",
+        "pixyll",
+        "whitey"
+      ]
+    },
+    {
+      "name": "typora theme compiles to native vars",
+      "ok": true,
+      "detail": {
+        "bg": "#363B40",
+        "tok": "#C88FD0"
+      }
+    },
+    {
+      "name": "mermaid renders to svg",
+      "ok": true,
+      "detail": {
+        "svg": true
+      }
+    },
+    {
+      "name": "source mode uses CodeMirror tokens",
+      "ok": true
+    },
+    {
+      "name": "new file resets document",
+      "ok": true,
+      "detail": {
+        "name": "未命名.md",
+        "blocks": 1,
+        "dirty": false
+      }
+    },
+    {
+      "name": "ctrl+wheel zooms text",
+      "ok": true,
+      "detail": {
+        "before": 20,
+        "after": 21
+      }
+    },
+    {
+      "name": "ctrl+B wraps selection",
+      "ok": true,
+      "detail": {
+        "has": true
+      }
+    },
+    {
+      "name": "ctrl+T inserts table",
+      "ok": true,
+      "detail": {
+        "table": true
+      }
+    },
+    {
+      "name": "format buttons show name+shortcut tooltips",
+      "ok": true,
+      "detail": {
+        "bad": []
+      }
+    }
+  ]
+}

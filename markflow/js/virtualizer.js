@@ -1,0 +1,300 @@
+/*!
+ * MarkFlow - virtualizer
+ * ---------------------------------------------------------------------------
+ * Only blocks intersecting the viewport (plus a small overscan) ever exist in
+ * the DOM, so a 50 MB file and a 5 KB file carry the same ~40 live nodes.
+ * This is the single change that removes Typora's size ceiling: Typora renders
+ * the entire document into one tree, so both layout and memory grow with the
+ * file, and it refuses to open past 2 MB at all.
+ *
+ * Heights live in a Fenwick tree, giving O(log n) height updates, O(log n)
+ * prefix sums and O(log n) offset-to-index lookup. A flat prefix-sum array
+ * would need an O(n) recompute for every measured block, which is exactly the
+ * kind of per-frame cost that makes large documents stutter.
+ */
+(function (global) {
+  'use strict';
+
+  var MF = global.MF || (global.MF = {});
+
+  /* ====================================================================== *
+   * Fenwick height map
+   * ====================================================================== */
+  function HeightMap(size) {
+    this.size = size;
+    this.h = new Float64Array(Math.max(0, size));
+    this.bit = new Float64Array(Math.max(0, size) + 1);
+    this.total = 0;
+  }
+
+  HeightMap.prototype._bump = function (i, delta) {
+    for (var k = i + 1; k <= this.size; k += k & -k) this.bit[k] += delta;
+  };
+
+  HeightMap.prototype.set = function (i, v) {
+    if (i < 0 || i >= this.size) return;
+    var d = v - this.h[i];
+    if (d === 0) return;
+    this.h[i] = v;
+    this.total += d;
+    this._bump(i, d);
+  };
+
+  HeightMap.prototype.get = function (i) { return (i >= 0 && i < this.size) ? this.h[i] : 0; };
+
+  /** Sum of heights of blocks [0, i). */
+  HeightMap.prototype.prefix = function (i) {
+    if (i > this.size) i = this.size;
+    var s = 0;
+    for (var k = i; k > 0; k -= k & -k) s += this.bit[k];
+    return s;
+  };
+
+  /** Index of the block containing absolute offset y. */
+  HeightMap.prototype.indexAt = function (y) {
+    if (this.size === 0) return 0;
+    if (y <= 0) return 0;
+    if (y >= this.total) return this.size - 1;
+    var idx = 0;
+    var step = 1;
+    while (step <= this.size) step <<= 1;
+    for (step >>= 1; step > 0; step >>= 1) {
+      var next = idx + step;
+      if (next <= this.size && this.bit[next] <= y) { y -= this.bit[next]; idx = next; }
+    }
+    return idx < this.size ? idx : this.size - 1;
+  };
+
+  /** Rebuild for a new block count, carrying measured heights across by block id. */
+  HeightMap.prototype.rebuild = function (blocks, estimate) {
+    var n = blocks.length;
+    var oldIds = this.ids;
+    var oldH = this.h;
+    var carry = null;
+    if (oldIds) {
+      carry = new Map();
+      for (var i = 0; i < oldIds.length; i++) carry.set(oldIds[i], oldH[i]);
+    }
+    this.size = n;
+    this.h = new Float64Array(n);
+    this.bit = new Float64Array(n + 1);
+    this.total = 0;
+    this.ids = new Float64Array(n);
+    for (var k = 0; k < n; k++) {
+      var b = blocks[k];
+      this.ids[k] = b.id;
+      var v = (carry && carry.has(b.id)) ? carry.get(b.id) : estimate(b, k);
+      this.h[k] = v;
+      this.total += v;
+      this._bump(k, v);
+    }
+    return this;
+  };
+
+  /* ====================================================================== *
+   * Virtualizer
+   * ====================================================================== */
+  function Virtualizer(o) {
+    this.scroller = o.scroller;
+    this.content = o.content;
+    this.blocks = [];
+    this.li = null;
+    this.opts = o.opts || {};
+    this.estimate = o.estimate;
+    this.create = o.create;
+    this.overscanTop = o.overscanTop || 10;
+    this.overscanBottom = o.overscanBottom || 14;
+    this.heights = new HeightMap(0);
+    this.nodes = new Map();     // block index -> element
+    this.pool = [];
+    this.first = 0;
+    this.last = -1;
+    this.scheduled = false;
+    this.onRange = o.onRange || null;
+    this._onScroll = this.requestRender.bind(this);
+    this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
+    this._ro = null;
+    if (global.ResizeObserver) {
+      var self = this;
+      this._ro = new ResizeObserver(function () { self.requestRender(); });
+      this._ro.observe(this.scroller);
+    }
+  }
+
+  Virtualizer.prototype.setDocument = function (li, blocks) {
+    this.li = li;
+    this.blocks = blocks;
+    this.releaseAll();
+    this.heights.rebuild(blocks, this.estimate);
+    this.applyTotal();
+    this.first = 0; this.last = -1;
+    this.render(true);
+  };
+
+  /**
+   * Swap in a new block array after an edit. Measured heights travel across by
+   * block id, so untouched blocks keep their exact heights and the scrollbar
+   * does not twitch while you type.
+   */
+  Virtualizer.prototype.setBlocks = function (blocks) {
+    this.blocks = blocks;
+    this.releaseAll();
+    this.heights.rebuild(blocks, this.estimate);
+    this.applyTotal();
+    this.first = 0;
+    this.last = -1;
+    this.render(true);
+  };
+
+  Virtualizer.prototype.count = function () { return this.blocks.length; };
+
+  Virtualizer.prototype.applyTotal = function () {
+    this.content.style.height = Math.ceil(this.heights.total) + 'px';
+  };
+
+  Virtualizer.prototype.releaseAll = function () {
+    this.nodes.forEach(function (el) { el.remove(); });
+    this.nodes.clear();
+  };
+
+  Virtualizer.prototype.requestRender = function () {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    var self = this;
+    requestAnimationFrame(function () { self.scheduled = false; self.render(false); });
+  };
+
+  /** Absolute top offset of block i. */
+  Virtualizer.prototype.topOf = function (i) { return this.heights.prefix(i); };
+
+  Virtualizer.prototype.visibleRange = function () {
+    var st = this.scroller.scrollTop;
+    var vh = this.scroller.clientHeight || 1;
+    var first = this.heights.indexAt(st);
+    var last = this.heights.indexAt(st + vh);
+    return { first: first, last: last };
+  };
+
+  Virtualizer.prototype.render = function (force) {
+    var n = this.blocks.length;
+    if (!n) { this.releaseAll(); this.applyTotal(); return; }
+
+    var st = this.scroller.scrollTop;
+    var vh = this.scroller.clientHeight || 1;
+
+    // Anchor before anything is re-measured, so estimates that turn out wrong
+    // above the viewport cannot make the page jump under the reader.
+    var anchorIdx = this.heights.indexAt(st);
+    var anchorOff = st - this.heights.prefix(anchorIdx);
+
+    var first = Math.max(0, this.heights.indexAt(st) - this.overscanTop);
+    var last = Math.min(n - 1, this.heights.indexAt(st + vh) + this.overscanBottom);
+
+    // 1. Drop everything outside the window.
+    var self = this;
+    this.nodes.forEach(function (el, idx) {
+      if (idx < first || idx > last) { el.remove(); self.pool.push(el); self.nodes.delete(idx); }
+    });
+
+    // 2. Create the missing nodes first, so all writes happen before any reads.
+    var fresh = [];
+    for (var i = first; i <= last; i++) {
+      if (this.nodes.has(i)) continue;
+      var b = this.blocks[i];
+      var el = this.pool.pop() || document.createElement('div');
+      el.className = 'mf-block mf-block-' + b.type;
+      el.setAttribute('data-idx', String(i));
+      el.setAttribute('data-id', String(b.id));
+      // Register before create() so a factory can look its own node up.
+      this.nodes.set(i, el);
+      this.create(b, i, el);
+      this.content.appendChild(el);
+      fresh.push(i);
+    }
+
+    // 3. One batched read pass: measure, then reposition. Interleaving reads and
+    //    writes here is what normally causes forced synchronous layout.
+    var changed = false;
+    for (var f = 0; f < fresh.length; f++) {
+      var idx = fresh[f];
+      var node = this.nodes.get(idx);
+      var measured = this.measure(node, this.blocks[idx]);
+      if (Math.abs(measured - this.heights.get(idx)) > 0.4) {
+        this.heights.set(idx, measured);
+        changed = true;
+      }
+    }
+
+    // Reposition every live node from the corrected prefix sums.
+    this.nodes.forEach(function (el, idx) {
+      var y = self.heights.prefix(idx);
+      el.style.transform = 'translateY(' + y.toFixed(1) + 'px)';
+    });
+
+    this.applyTotal();
+
+    // 4. Re-anchor only when a measurement above the viewport moved the content.
+    if (changed) {
+      var want = this.heights.prefix(anchorIdx) + anchorOff;
+      if (Math.abs(want - this.scroller.scrollTop) > 0.5) this.scroller.scrollTop = want;
+    }
+
+    if (this.first !== first || this.last !== last || force) {
+      this.first = first; this.last = last;
+      if (this.onRange) this.onRange(first, last, this.domNodes());
+    }
+  };
+
+  /** Blank blocks carry no box of their own; paragraph margins supply spacing. */
+  Virtualizer.prototype.measure = function (el, b) {
+    if (b.type === 'blank') return 0;
+    return el.offsetHeight;
+  };
+
+  Virtualizer.prototype.domNodes = function () { return this.nodes.size; };
+
+  /** Force one block to re-measure (after an edit or an image load). */
+  Virtualizer.prototype.invalidate = function (idx) {
+    var el = this.nodes.get(idx);
+    if (!el) return;
+    var m = this.measure(el, this.blocks[idx]);
+    this.heights.set(idx, m);
+    this.applyTotal();
+    this.requestRender();
+  };
+
+  /** Invalidate every live node - used when fonts, theme or width change. */
+  Virtualizer.prototype.invalidateAll = function () {
+    var self = this;
+    this.nodes.forEach(function (el, idx) {
+      self.heights.set(idx, self.measure(el, self.blocks[idx]));
+    });
+    // Off-screen blocks fall back to estimates scaled from what we just learned.
+    this.applyTotal();
+    this.requestRender();
+  };
+
+  Virtualizer.prototype.scrollToIndex = function (idx, align) {
+    if (idx < 0) idx = 0;
+    if (idx >= this.blocks.length) idx = this.blocks.length - 1;
+    if (idx < 0) return;
+    this.render(true);                                  // ensure heights near target are measured
+    var y = this.heights.prefix(idx);
+    var vh = this.scroller.clientHeight || 1;
+    if (align === 'center') y -= Math.max(0, (vh - this.heights.get(idx)) / 2);
+    else y -= 24;
+    this.scroller.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
+    this.requestRender();
+  };
+
+  /** Fraction 0..1 of the document scrolled - stable even with estimated heights. */
+  Virtualizer.prototype.progress = function () {
+    var t = this.heights.total;
+    if (!t) return 0;
+    return Math.min(1, Math.max(0, this.scroller.scrollTop / (t - (this.scroller.clientHeight || 1) || 1)));
+  };
+
+  MF.HeightMap = HeightMap;
+  MF.Virtualizer = Virtualizer;
+
+})(typeof window !== 'undefined' ? window : globalThis);

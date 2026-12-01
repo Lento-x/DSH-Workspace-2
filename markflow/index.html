@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob: https: http:; font-src 'self' file: data:; connect-src 'self' file: https: http:;">
+<title>MarkFlow</title>
+<link rel="stylesheet" href="node_modules/katex/dist/katex.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3"/><path d="M8 14h8v7H8z"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-outline" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
+<symbol id="i-source" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+<symbol id="i-codeblock" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24"><path d="M7 7h4v4c0 3-2 5-4 6"/><path d="M15 7h4v4c0 3-2 5-4 6"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+<symbol id="i-hr" viewBox="0 0 24 24"><path d="M3 12h18"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/></symbol>
+</defs></svg>
+
+<div id="app">
+  <header id="toolbar">
+    <div class="tb-group">
+      <button class="tb" data-act="open" title="打开 (Ctrl+O)"><svg class="ic"><use href="#i-open"/></svg></button>
+      <button class="tb" data-act="save" title="保存 (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span class="dot" id="dirty-dot"></span></button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <button class="tb" data-act="undo" title="撤销 (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+      <button class="tb" data-act="redo" title="重做 (Ctrl+Shift+Z)"><svg class="ic"><use href="#i-redo"/></svg></button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <button class="tb tb-text" data-act="bold" title="粗体 (Ctrl+B)"><b>B</b></button>
+      <button class="tb tb-text" data-act="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+      <button class="tb tb-text" data-act="strike" title="删除线 (Alt+Shift+5)"><s>S</s></button>
+      <button class="tb" data-act="code" title="行内代码 (Ctrl+Shift+`)"><svg class="ic"><use href="#i-code"/></svg></button>
+      <button class="tb" data-act="link" title="链接 (Ctrl+K)"><svg class="ic"><use href="#i-link"/></svg></button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <button class="tb tb-text" data-act="h1" title="标题一 (Ctrl+1)">H1</button>
+      <button class="tb tb-text" data-act="h2" title="标题二 (Ctrl+2)">H2</button>
+      <button class="tb tb-text" data-act="h3" title="标题三 (Ctrl+3)">H3</button>
+      <button class="tb tb-text" data-act="h4" title="标题四 (Ctrl+4)">H4</button>
+      <button class="tb tb-text" data-act="h5" title="标题五 (Ctrl+5)">H5</button>
+      <button class="tb tb-text" data-act="h6" title="标题六 (Ctrl+6)">H6</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <button class="tb" data-act="list" title="无序列表 (Ctrl+Shift+])"><svg class="ic"><use href="#i-list"/></svg></button>
+      <button class="tb tb-text" data-act="olist" title="有序列表 (Ctrl+Shift+[)">1.</button>
+      <button class="tb" data-act="quote" title="引用 (Ctrl+Shift+Q)"><svg class="ic"><use href="#i-quote"/></svg></button>
+      <button class="tb" data-act="table" title="表格 (Ctrl+T)"><svg class="ic"><use href="#i-table"/></svg></button>
+      <button class="tb" data-act="codeblock" title="代码块 (Ctrl+Shift+K)"><svg class="ic"><use href="#i-codeblock"/></svg></button>
+      <button class="tb tb-text" data-act="mathblock" title="数学块 (Ctrl+Shift+M)">∑</button>
+      <button class="tb tb-text" data-act="mark" title="高亮 (Ctrl+Shift+H)">==</button>
+      <button class="tb" data-act="image" title="图片 (Ctrl+Shift+I)"><svg class="ic"><use href="#i-image"/></svg></button>
+      <button class="tb" data-act="hr" title="分隔线"><svg class="ic"><use href="#i-hr"/></svg></button>
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="tb-group">
+      <button class="tb" data-act="find" title="查找 (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg></button>
+      <button class="tb" data-act="outline" title="大纲 (Ctrl+\)"><svg class="ic"><use href="#i-outline"/></svg></button>
+      <button class="tb" data-act="source" id="btn-source" title="源码/实时 (Ctrl+/)"><svg class="ic"><use href="#i-source"/></svg></button>
+      <button class="tb" data-act="theme" title="主题 (Ctrl+Shift+L)"><svg class="ic"><use href="#i-theme"/></svg></button>
+      <button class="tb" data-act="export" title="导出"><svg class="ic"><use href="#i-export"/></svg></button>
+      <button class="tb" data-act="settings" title="设置"><svg class="ic"><use href="#i-settings"/></svg></button>
+    </div>
+  </header>
+
+  <div id="main">
+    <aside id="outline" class="hidden">
+      <div class="panel-head"><span>大纲</span><button class="tb" data-act="outline" title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>
+      <nav id="outline-list"></nav>
+    </aside>
+
+    <div id="editor-wrap">
+      <div id="scroller"><div id="write"></div></div>
+
+      <div id="welcome">
+        <div class="welcome-card">
+          <div class="logo">M<span>↓</span></div>
+          <h1>MarkFlow</h1>
+          <p class="tagline">所见即所得的 Markdown 阅读 / 编辑器<br><span class="muted">没有 2MB 上限 · 大文件依旧流畅</span></p>
+          <div class="welcome-actions">
+            <button class="btn primary" data-act="open">打开文件…</button>
+            <button class="btn" data-act="demo">打开演示</button>
+          </div>
+          <div id="recent-wrap" class="hidden"><h3>最近打开</h3><ul id="recent-list"></ul></div>
+          <p class="hint">拖拽 .md 文件到窗口即可打开 · 点击段落编辑，移开即渲染</p>
+        </div>
+      </div>
+
+      <div id="loading" class="hidden">
+        <div class="load-card">
+          <div class="spinner"></div>
+          <div id="load-text">正在打开…</div>
+          <div class="progress"><div id="load-bar"></div></div>
+        </div>
+      </div>
+
+      <div id="findbar" class="hidden">
+        <svg class="ic find-ic"><use href="#i-search"/></svg>
+        <input id="find-input" type="text" placeholder="查找… (Enter 下一个)" spellcheck="false">
+        <span id="find-count">0 / 0</span>
+        <button class="tb" data-act="findPrev" title="上一个"><svg class="ic"><use href="#i-up"/></svg></button>
+        <button class="tb" data-act="findNext" title="下一个"><svg class="ic"><use href="#i-down"/></svg></button>
+        <button class="tb" data-act="findClose" title="关闭 (Esc)"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div id="settings" class="hidden">
+        <div class="panel-head"><span>设置</span><button class="tb" data-act="settingsClose"><svg class="ic"><use href="#i-close"/></svg></button></div>
+        <div class="settings-body">
+          <label>正文字号 <span id="fs-val">16px</span><input id="set-font" type="range" min="13" max="24" step="1"></label>
+          <label>内容宽度 <span id="lw-val">860px</span><input id="set-width" type="range" min="560" max="1400" step="20"></label>
+          <label>点击编辑方式<select id="set-click"><option value="single">单击进入编辑</option><option value="double">双击进入编辑</option></select></label>
+          <div class="settings-sub">扩展</div>
+          <div class="settings-presets">
+            <button class="btn mini" data-act="extCM">CommonMark</button>
+            <button class="btn mini" data-act="extGFM">GFM</button>
+            <button class="btn mini" data-act="extAll">全部</button>
+          </div>
+          <label class="chk"><input id="set-tables" type="checkbox"> 表格（GFM）</label>
+          <label class="chk"><input id="set-tasks" type="checkbox"> 任务列表（GFM）</label>
+          <label class="chk"><input id="set-strike" type="checkbox"> 删除线 ~~（GFM）</label>
+          <label class="chk"><input id="set-autolink" type="checkbox"> 裸 URL 自动链接（GFM）</label>
+          <label class="chk"><input id="set-mark" type="checkbox"> ==高亮==</label>
+          <label class="chk"><input id="set-footnotes" type="checkbox"> 脚注 [^1]</label>
+          <label class="chk"><input id="set-math" type="checkbox"> 数学公式 (KaTeX)</label>
+          <label class="chk"><input id="set-frontmatter" type="checkbox"> Front matter（YAML）</label>
+          <label class="chk"><input id="set-html" type="checkbox"> 渲染原始 HTML</label>
+          <div class="settings-sub">安全</div>
+          <label class="chk"><input id="set-sanitize" type="checkbox"> 净化原始 HTML</label>
+          <label>主题<select id="set-theme"><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">护眼</option><option value="paper">学术纸面</option><option value="terminal">终端</option><option value="newsprint">报纸</option><option value="pastel">柔彩</option><option value="nord">冷灰</option><option value="ink">高对比</option><optgroup label="Typora 导入" id="theme-optgroup-typora"></optgroup></select></label>
+          <div class="settings-foot"><button class="btn" data-act="settingsReset">恢复默认</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="statusbar">
+    <span id="st-file" class="st-left">未命名.md</span>
+    <span id="st-path" class="st-path muted"></span>
+    <span class="tb-spacer"></span>
+    <span id="st-mode" class="st-item">实时</span>
+    <span id="st-blocks" class="st-item">0 块</span>
+    <span id="st-chars" class="st-item">0 字符</span>
+    <span id="st-words" class="st-item">0 词</span>
+    <span id="st-read" class="st-item">0 分钟</span>
+    <span id="st-scroll" class="st-item">0%</span>
+  </footer>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="node_modules/katex/dist/katex.min.js"></script>
+<script src="js/lexer.js"></script>
+<script src="js/inline.js"></script>
+<script src="js/highlighter.js"></script>
+<script src="js/render.js"></script>
+<script src="js/virtualizer.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/typora-themes.js"></script>
+<script src="node_modules/mermaid/dist/mermaid.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

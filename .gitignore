@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output (electron-packager)
+release/
+
+# Generated stress fixtures (recreate with: npm run bench)
+markflow/test/fixtures/stress-*.md
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor junk
+Thumbs.db
+Desktop.ini
+.DS_Store

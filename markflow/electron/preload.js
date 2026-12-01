@@ -1,0 +1,24 @@
+/* MarkFlow - preload: the only bridge between renderer and Node/Electron. */
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('markflow', {
+  isElectron: true,
+  open: (defaultPath) => ipcRenderer.invoke('doc:open', defaultPath),
+  read: (p) => ipcRenderer.invoke('doc:read', p),
+  save: (p, text) => ipcRenderer.invoke('doc:save', { path: p, text }),
+  saveAs: (defaultName, text, defaultPath) => ipcRenderer.invoke('doc:saveAs', { defaultName, text, defaultPath }),
+  export: (defaultName, text, filters) => ipcRenderer.invoke('doc:export', { defaultName, text, filters }),
+  print: (html, title) => ipcRenderer.invoke('doc:print', { html, title }),
+  pdf: (html, title, defaultName) => ipcRenderer.invoke('doc:pdf', { html, title, defaultName }),
+  stat: (p) => ipcRenderer.invoke('doc:stat', p),
+  recent: () => ipcRenderer.invoke('recent:get'),
+  clearRecent: () => ipcRenderer.invoke('recent:clear'),
+  setTitle: (t) => ipcRenderer.invoke('win:title', t),
+  info: () => ipcRenderer.invoke('app:info'),
+  openExternal: (u) => ipcRenderer.invoke('shell:open', u),
+  typoraRaw: () => ipcRenderer.invoke('typora:raw'),
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (_) { return ''; } },
+  onMenu: (cb) => { const h = (e, a) => cb(a); ipcRenderer.on('menu:action', h); return () => ipcRenderer.removeListener('menu:action', h); },
+  onOpenPath: (cb) => { const h = (e, p) => cb(p); ipcRenderer.on('open-path', h); return () => ipcRenderer.removeListener('open-path', h); }
+});

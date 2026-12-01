@@ -1,0 +1,333 @@
+/* MarkFlow core test harness (Node).  Run: node test/test-core.js */
+'use strict';
+require('../js/lexer.js');
+require('../js/inline.js');
+require('../js/highlighter.js');
+require('../js/render.js');
+require('../js/typora-themes.js');
+const MF = globalThis.MF;
+const BT = String.fromCharCode(96);
+const F = BT + BT + BT;
+
+let pass = 0; const fails = [];
+function ok(name, cond, extra) { if (cond) pass++; else fails.push(name + (extra !== undefined ? ' :: ' + extra : '')); }
+function eq(name, a, b) { ok(name, a === b, 'got ' + JSON.stringify(a) + ' want ' + JSON.stringify(b)); }
+
+/* ============ 1. Round-trip losslessness is the hard contract ============ */
+const doc = [
+  '---', 'title: Demo', 'tags: [a, b]', '---', '',
+  '# Heading One', '',
+  'Paragraph with **bold**, *em*, __su__, _eu_, ~~del~~, ==mark==, ' + BT + 'code' + BT + '.',
+  'Second line of same paragraph.  ', 'hard break above.', '',
+  'Setext H2', '-------', '',
+  '- item one', '- item two', '  - nested', '  - nested2', '- [ ] task open', '- [x] task done', '',
+  '1. first', '2. second', '',
+  '> quote line', '> second quote line', '',
+  F + 'js', 'const x = 1; // comment', 'function f(a) { return ' + BT + 'tpl' + BT + '; }', F, '',
+  '    indented code', '    more indented', '',
+  '| a | b |', '|---|:-:|', '| 1 | 2 |', '| 3 | 4 |', '',
+  '$$', 'e = mc^2', '$$', '',
+  '<https://example.com> and https://bare.example.com/path', '',
+  '<div class="raw">raw html</div>', '',
+  '---', '',
+  '![alt text](img.png "title")', '',
+  'Final paragraph.', ''
+].join('\n');
+
+const r = MF.lex(doc);
+const rebuilt = r.blocks.map(b => MF.blockRaw(r.li, b)).join('');
+eq('round-trip exact', rebuilt, doc);
+ok('contiguous partition', r.blocks.every((b, i) => i === 0 || b.start === r.blocks[i - 1].end));
+
+const types = r.blocks.map(b => b.type);
+for (const t of ['frontmatter','heading','paragraph','blank','list','quote','code','table','math','html','hr']) {
+  ok('block type present: ' + t, types.includes(t));
+}
+
+const h1 = r.blocks.find(b => b.type === 'heading' && b.text === 'Heading One');
+ok('atx h1 level', h1 && h1.level === 1);
+const h2 = r.blocks.find(b => b.type === 'heading' && b.setext);
+ok('setext h2 detected', h2 && h2.level === 2 && /Setext H2/.test(h2.text), h2 && h2.text);
+
+eq('exactly one table (--- is not a table)', r.blocks.filter(b => b.type === 'table').length, 1);
+
+/* --- list identity per CommonMark --- */
+const lists = r.blocks.filter(b => b.type === 'list');
+eq('bullet and ordered are separate lists', lists.length, 2);
+eq('bullet list item count', lists[0].items.length, 5);
+ok('ordered list detected', lists[1].ordered === true && lists[1].startNum === 1);
+
+/* "1984." must not split a paragraph */
+const yr = MF.lex('In the year 1984. it was cold.\n');
+eq('numbered year stays one paragraph', yr.blocks.filter(b => b.type === 'paragraph').length, 1);
+const one = MF.lex('text\n1. breaks\n');
+eq('a 1-list does interrupt a paragraph', one.blocks.filter(b => b.type === 'list').length, 1);
+
+/* loose list across a blank line stays one list */
+const loose = MF.lex('- a\n\n- b\n');
+eq('loose list is one list', loose.blocks.filter(b => b.type === 'list').length, 1);
+ok('loose flag set', loose.blocks.find(b => b.type === 'list').tight === false);
+
+/* fenced code */
+const code = r.blocks.find(b => b.type === 'code' && !b.indented);
+eq('fenced lang', code && code.lang, 'js');
+ok('fence closed', code && code.closed === true);
+ok('indented code detected', r.blocks.some(b => b.type === 'code' && b.indented));
+
+/* ============ 2. Unclosed fence at EOF ============ */
+const trunc = '# t\n\n' + F + 'py\nprint(1)\nprint(2)\n';
+const rt = MF.lex(trunc);
+eq('unclosed fence round-trip', rt.blocks.map(b => MF.blockRaw(rt.li, b)).join(''), trunc);
+eq('unclosed fence is one code block', rt.blocks.filter(b => b.type === 'code').length, 1);
+
+/* ============ 3. CRLF normalisation ============ */
+const crlf = MF.lex('# a\r\n\r\ntext\r\n');
+eq('crlf round-trip', crlf.blocks.map(b => MF.blockRaw(crlf.li, b)).join(''), '# a\r\n\r\ntext\r\n');
+ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0)));
+
+/* ============ 4. Async work ============ */
+(async () => {
+  /* chunked lex with absurdly small chunks must equal the sync lex exactly */
+  const ch = await MF.lexChunked(doc, null, 3);
+  eq('chunked block count', ch.blocks.length, r.blocks.length);
+  eq('chunked round-trip', ch.blocks.map(b => MF.blockRaw(ch.li, b)).join(''), doc);
+  ok('chunked identical partition', ch.blocks.every((b, i) =>
+      b.type === r.blocks[i].type && b.start === r.blocks[i].start && b.end === r.blocks[i].end));
+
+  /* progress callbacks must be monotonic and terminate at 1 */
+  const seen = [];
+  await MF.lexChunked(doc, p => seen.push(p), 2);
+  ok('progress monotonic', seen.every((v, i) => i === 0 || v >= seen[i - 1]), JSON.stringify(seen.slice(0, 5)));
+  eq('progress ends at 1', seen[seen.length - 1], 1);
+
+  /* incremental re-lex of one edited block */
+  const target = r.blocks.find(b => b.type === 'paragraph');
+  const edited = MF.relex('Split into two.\n\nAnother block.\n', target.start);
+  eq('relex split into 3 blocks', edited.length, 3);
+  eq('relex round-trip', edited.map(b => b.raw).join(''), 'Split into two.\n\nAnother block.\n');
+  ok('relex line continuity', edited.every((b, i) => i === 0
+      ? b.start === target.start : b.start === edited[i - 1].end));
+
+  /* ============ 5. Inline rendering ============ */
+  const I = MF.inline;
+  eq('bold', I.render('**x**'), '<strong>x</strong>');
+  eq('strong+em', I.render('***x***'), '<strong><em>x</em></strong>');
+  eq('em', I.render('*x*'), '<em>x</em>');
+  eq('intra-word underscore literal', I.render('snake_case_name'), 'snake_case_name');
+  eq('del', I.render('~~x~~'), '<del>x</del>');
+  eq('mark', I.render('==x=='), '<mark>x</mark>');
+  eq('code beats emphasis', I.render(BT + '*not em*' + BT), '<code class="mf-code">*not em*</code>');
+  eq('escaped asterisk', I.render('\\*literal\\*'), '*literal*');
+  eq('entity preserved', I.render('a &amp; b'), 'a &amp; b');
+  eq('raw amp escaped', I.render('a & b'), 'a &amp; b');
+  eq('link', I.render('[t](http://e.com)'),
+     '<a class="mf-link" href="http://e.com" target="_blank" rel="noopener noreferrer">t</a>');
+  ok('image is lazy', I.render('![a](p.png)').includes('loading="lazy"'), I.render('![a](p.png)'));
+  ok('bare url autolinked', I.render('see https://e.com/x now').includes('href="https://e.com/x"'));
+  eq('two-space hard break trims dead spaces', I.render('a  \nb'), 'a<br>b');
+  eq('backslash hard break eats the backslash', I.render('a\\\nb'), 'a<br>b');
+  ok('soft newline is not a break', !I.render('a\nb').includes('<br>'));
+  eq('nested emphasis', I.render('**a *b* c**'), '<strong>a <em>b</em> c</strong>');
+
+  /* security: untrusted .md must not become executable */
+  ok('script escaped', !/<script/i.test(I.render('<script>alert(1)</script>')), I.render('<script>alert(1)</script>'));
+  ok('onerror stripped', !/onerror/i.test(I.render('<img src=x onerror=alert(1)>')), I.render('<img src=x onerror=alert(1)>'));
+  ok('js: url neutralised', !/javascript:/i.test(I.render('[x](javascript:alert(1))')));
+  ok('iframe escaped', !/<iframe/i.test(I.render('<iframe src=x></iframe>')));
+  ok('benign div survives', I.render('<div class="k">v</div>').includes('<div class="k">'));
+  ok('baseUrl resolves relative img',
+     I.render('![a](img/p.png)', { baseUrl: 'file:///D:/docs/' }).includes('file:///D:/docs/img/p.png'));
+
+  /* ============ 6. Highlighter ============ */
+  const H = MF.highlight;
+  ok('js keyword', H('const a = 1;', 'js').includes('t-k'));
+  ok('js string', H('var s = "x";', 'js').includes('t-s'));
+  ok('js comment', H('// hi\nvar a;', 'js').includes('t-c'));
+  ok('js number', H('let n = 42;', 'js').includes('t-n'));
+  ok('python decorator', H('@app.route\ndef f(): pass', 'python').includes('t-d'));
+  ok('python triple string', H('x = """a\nb"""', 'python').includes('t-s'));
+  ok('json key vs value', H('{"k": "v"}', 'json').includes('t-a') && H('{"k": "v"}', 'json').includes('t-s'));
+  ok('bash variable', H('echo $HOME', 'bash').includes('t-v'));
+  ok('yaml anchored key', H('name: v\nlist:\n  - a', 'yaml').includes('t-a'));
+  ok('diff add/remove', H('+added\n-removed', 'diff').includes('t-k') && H('+added\n-removed', 'diff').includes('t-d'));
+  ok('md heading', H('# Title\ntext', 'markdown').includes('t-h'));
+  ok('html escaped inside code', H('<b>x</b>', 'html').includes('&lt;'));
+  eq('plaintext never coloured', H('const x = 1;', 'text'), 'const x = 1;');
+  ok('unknown lang falls back', H('if (x) return 1;', 'cobol').includes('t-k'));
+  eq('oversize code skips highlighting', H('a'.repeat(200001), 'js'), 'a'.repeat(200001));
+  ok('highlight output is well-formed spans',
+     (H('const a = "x"; // c', 'js').match(/<span/g) || []).length ===
+     (H('const a = "x"; // c', 'js').match(/<\/span>/g) || []).length);
+
+  /* ============ 7. Word counting incl. CJK ============ */
+  eq('cjk + latin words', MF.countWords('你好世界 hello world'), 6);
+  eq('empty word count', MF.countWords(''), 0);
+
+  /* ============ 7b. Block rendering (DOM-free) ============ */
+  const R = (src, opts) => {
+    const r2 = MF.lex(src);
+    return r2.blocks.filter(b => b.type !== 'blank')
+      .map(b => MF.renderBlock(r2.li, b, opts || {}, 0)).join('');
+  };
+
+  ok('heading renders h1', R('# Title').includes('<h1 class="mf-h mf-h1"'), R('# Title'));
+  ok('heading carries an anchor id', /id="h-\d+"/.test(R('# Title')), R('# Title'));
+  eq('setext === renders h1', (R('Title\n=====').match(/<h1/g) || []).length, 1);
+  eq('setext --- renders h2', (R('Title\n-----').match(/<h2/g) || []).length, 1);
+  ok('paragraph inline applied', R('a **b** c').includes('<p class="mf-p">a <strong>b</strong> c</p>'), R('a **b** c'));
+
+  const codeHtml = R(F + 'python\ndef f():\n    return 1\n' + F);
+  ok('code wrapped in pre', codeHtml.includes('<pre class="mf-pre') && codeHtml.includes('<code>'), codeHtml);
+  ok('code lang labelled', codeHtml.includes('>python<'), codeHtml);
+  ok('code highlighted', codeHtml.includes('t-k'), codeHtml);
+  ok('code has copy button', codeHtml.includes('data-copy="1"'));
+  ok('code fence stripped', !codeHtml.includes(F), codeHtml);
+
+  ok('indented code renders', R('    let x = 1;\n').includes('<pre class="mf-pre'));
+
+  const tbl = R('| a | b |\n|:--|--:|\n| 1 | 2 |\n');
+  ok('table element', tbl.includes('<table class="mf-table">'), tbl);
+  ok('table header cells', (tbl.match(/<th[ >]/g) || []).length === 2, (tbl.match(/<th[ >]/g) || []).length);
+  ok('table body cells', (tbl.match(/<td/g) || []).length === 2, tbl);
+  ok('table alignment left', tbl.includes('text-align:left'), tbl);
+  ok('table alignment right', tbl.includes('text-align:right'), tbl);
+  ok('table horizontally scrollable', tbl.includes('mf-table-wrap'));
+
+  ok('quote wraps paragraph', R('> hello\n').includes('<blockquote class="mf-quote"><p class="mf-p">hello</p></blockquote>'),
+     R('> hello\n'));
+  ok('nested quote', (R('> a\n> > b\n').match(/<blockquote/g) || []).length === 2);
+
+  const nested = R('- a\n  - b\n    - c\n');
+  eq('three list nesting levels', (nested.match(/<ul/g) || []).length, 3);
+
+  const tasks = R('- [ ] open\n- [x] done\n');
+  eq('two task checkboxes', (tasks.match(/class="mf-task"/g) || []).length, 2);
+  eq('one checked', (tasks.match(/checked/g) || []).length, 1);
+
+  const ol = R('3. three\n4. four\n');
+  ok('ordered list is ol', ol.includes('<ol'), ol);
+  ok('ol start preserved', ol.includes('start="3"'), ol);
+
+  eq('hr renders', R('---\n').trim(), '<hr class="mf-hr">');
+  ok('frontmatter collapses', R('---\ntitle: x\n---\n').includes('<details class="mf-frontmatter">'));
+  ok('math block', R('$$\nx^2\n$$\n').includes('mf-math-block'));
+
+  /* raw html block is sanitised */
+  const rawHtml = R('<div onclick="x()">hi</div>\n');
+  ok('benign html kept', rawHtml.includes('<div'), rawHtml);
+  ok('html onclick stripped', !/onclick/i.test(rawHtml), rawHtml);
+  const scriptHtml = R('<script>alert(1)</script>\n');
+  ok('script block escaped', !/<script/i.test(scriptHtml), scriptHtml);
+
+  /* relative images resolve against the document folder */
+  ok('render honours baseUrl', R('![a](img/p.png)\n', { baseUrl: 'file:///D:/docs/' }).includes('file:///D:/docs/img/p.png'));
+
+  /* list item continuation lines are dedented, not swallowed as code */
+  const cont = R('- first line\n  second line\n');
+  ok('lazy continuation stays in the item', cont.includes('first line\nsecond line') || cont.includes('first line second line') ||
+     (cont.includes('first line') && cont.includes('second line') && !cont.includes('<pre')), cont);
+
+  /* dedent unit behaviour */
+  eq('dedent spaces', MF.dedent('    abc', 4), 'abc');
+  eq('dedent partial', MF.dedent('    abc', 2), '  abc');
+  eq('dedent tab stop', MF.dedent('\tabc', 4), 'abc');
+  eq('dedent stops at text', MF.dedent('  a  b', 4), 'a  b');
+  eq('dedent no-op', MF.dedent('abc', 4), 'abc');
+
+  /* whole-document render for export */
+  const full = MF.renderDocument(r.li, r.blocks, {});
+  ok('renderDocument produces markup', full.length > 100 && full.includes('<h1'), full.slice(0, 80));
+
+  /* ============ 7c. Extension gating: GFM off => CommonMark ============ */
+  const CM = { tables: false, tasks: false, strike: false, autolink: false, mark: false, footnotes: false, math: false };
+  const Ropt = (src, o) => { const r3 = MF.lex(src); return r3.blocks.filter(b => b.type !== 'blank').map(b => MF.renderBlock(r3.li, b, o, 0)).join(''); };
+  const tblSrc = '| a | b |\n|---|---|\n| 1 | 2 |\n';
+  ok('gfm off: table becomes paragraph', !/<table/.test(Ropt(tblSrc, CM)), Ropt(tblSrc, CM));
+  ok('gfm on: table renders', /<table/.test(Ropt(tblSrc, {})));
+  ok('gfm off: no task checkbox', !/mf-task/.test(Ropt('- [ ] x\n', CM)));
+  ok('gfm off: task text literal', Ropt('- [ ] x\n', CM).includes('[ ] x'));
+  ok('gfm on: task checkbox', /mf-task/.test(Ropt('- [ ] x\n', {})));
+  eq('gfm off: strikethrough literal', MF.inline.render('~~x~~', CM), '~~x~~');
+  eq('gfm on: strikethrough', MF.inline.render('~~x~~', {}), '<del>x</del>');
+  ok('gfm off: bare url not linked', !/<a /.test(MF.inline.render('see https://e.com now', CM)));
+  ok('gfm on: bare url linked', /<a /.test(MF.inline.render('see https://e.com now', {})));
+  ok('commonmark <autolink> still works with gfm off', MF.inline.render('<https://e.com>', CM).includes('<a '));
+  eq('mark off literal', MF.inline.render('==x==', CM), '==x==');
+  eq('mark on', MF.inline.render('==x==', {}), '<mark>x</mark>');
+  ok('footnotes off literal', !/mf-fnref/.test(MF.inline.render('[^1]', CM)));
+  ok('math off inline literal', !/mf-math/.test(MF.inline.render('$x$', CM)));
+  ok('math off block literal', !/mf-math-block/.test(Ropt('$$\nx\n$$\n', CM)));
+  /* CommonMark core must stay correct with every extension disabled */
+  ok('cm heading', Ropt('# T\n', CM).includes('<h1'));
+  ok('cm emphasis+strong', Ropt('*e* **s**\n', CM).includes('<em>e</em>') && Ropt('*e* **s**\n', CM).includes('<strong>s</strong>'));
+  ok('cm code fence', Ropt(F + 'js\nconst a=1;\n' + F + '\n', CM).includes('<pre'));
+  ok('cm indented code', Ropt('    code\n', CM).includes('<pre'));
+  ok('cm list', Ropt('- a\n- b\n', CM).includes('<ul'));
+  ok('cm ordered list', Ropt('1. a\n2. b\n', CM).includes('<ol'));
+  ok('cm quote', Ropt('> q\n', CM).includes('<blockquote'));
+  ok('cm link', Ropt('[t](https://e.com)\n', CM).includes('<a '));
+  ok('cm image', Ropt('![a](p.png)\n', CM).includes('<img'));
+  ok('cm hr', Ropt('---\n', CM).includes('<hr'));
+  ok('cm setext', Ropt('T\n===\n', CM).includes('<h1'));
+  ok('cm hard break', Ropt('a  \nb\n', CM).includes('<br>'));
+
+  ok('tables flag off', !/<table/.test(Ropt(tblSrc, { tables: false })));
+  ok('tasks flag off', !/mf-task/.test(Ropt('- [ ] x\n', { tasks: false })));
+  eq('strike flag off', MF.inline.render('~~x~~', { strike: false }), '~~x~~');
+  ok('autolink flag off', !/<a /.test(MF.inline.render('see https://e.com now', { autolink: false })));
+  ok('frontmatter off shows raw', Ropt('---\ntitle: x\n---\n', { frontmatter: false }).includes('mf-frontmatter-raw'));
+  ok('frontmatter on collapses', Ropt('---\ntitle: x\n---\n', {}).includes('<details'));
+  ok('html off escapes block', !/<div/.test(Ropt('<div>hi</div>\n', { html: false })));
+  ok('html off escapes inline', !/<div/.test(MF.inline.render('<div>hi</div>', { html: false })));
+  ok('html on renders block', Ropt('<div>hi</div>\n', {}).includes('<div'));
+
+  /* ============ 7d. Typora theme engine + extra rendering types ============ */
+  const T = MF.Typora;
+  const fakeFiles = { 'night.css': ':root{--bg-color:#363B40;--text-color:#b8bfc6;} @import "night/codeblock.dark.css"; body{color:#b8bfc6}', 'night/codeblock.dark.css': '.cm-s-inner .cm-keyword{color:#C88FD0}' };
+  const resolved = T.resolve(fakeFiles['night.css'], fakeFiles, 'night.css', 0);
+  ok('typora @import resolved', resolved.indexOf('.cm-s-inner .cm-keyword') >= 0);
+  ok('typora @include-when-export stripped', T.strip('@include-when-export url(x); a{color:red}').indexOf('@include') < 0);
+  const vv = T.extractVars(resolved);
+  eq('typora var extracted', vv['bg-color'], '#363B40');
+  const compiled = T.compile(resolved);
+  eq('typora compile bg', compiled['--bg'], '#363B40');
+  eq('typora compile fg', compiled['--fg'], '#b8bfc6');
+  eq('typora compile token', compiled['--tok-k'], '#C88FD0');
+  ok('code highlight carries cm class', MF.highlight('const a=1;', 'js').indexOf('cm-keyword') >= 0);
+  ok('source tokenizer cm-header', MF.highlightSource('# T\n').indexOf('cm-header') >= 0);
+  ok('source tokenizer cm-code', MF.highlightSource('\u0060x\u0060\n').indexOf('cm-code') >= 0);
+  ok('mermaid block flagged', Ropt(F + 'mermaid\ngraph TD;A-->B;\n' + F + '\n', {}).indexOf('lang="mermaid"') >= 0);
+
+  ok('h6 still standard', Ropt('###### T\n', CM).indexOf('<h6') >= 0);
+
+  /* ============ 8. No artificial size ceiling ============ */
+  // A representative section: heading, prose, list, code, table, quote.
+  const unit = [
+    '## Section heading', '',
+    'A paragraph of **prose** with an [link](https://e.com), some ' + BT + 'inline code' + BT +
+      ' and a trailing clause that keeps the line a plausible length.', '',
+    '- first bullet item', '- second bullet item', '  - a nested item', '',
+    F + 'js', 'const total = items.reduce((n, x) => n + x.value, 0);', F, '',
+    '| column a | column b |', '|---|---|', '| value | value |', '',
+    '> A quoted note spanning one line.', '',
+  ].join('\n');
+
+  const makeDoc = bytes => { let s = ''; while (s.length < bytes) s += unit; return s; };
+
+  for (const [label, bytes, budgetMs] of [['1.1MB', 1.1 * 1048576, 4000], ['5MB', 5 * 1048576, 20000]]) {
+    const big = makeDoc(bytes);
+    const t0 = Date.now();
+    const rb = MF.lex(big);
+    const dt = Date.now() - t0;
+    const mb = (big.length / 1048576).toFixed(2);
+    ok(label + ' lexes within budget', dt < budgetMs, dt + 'ms');
+    eq(label + ' round-trip', rb.blocks.map(b => MF.blockRaw(rb.li, b)).join(''), big);
+    ok(label + ' partitions into many blocks', rb.blocks.length > 1000, rb.blocks.length);
+    console.log('  [perf] ' + mb + 'MB -> ' + dt + 'ms, ' + rb.blocks.length + ' blocks (' +
+                Math.round(big.length / rb.blocks.length) + ' B/block)');
+  }
+
+  console.log('\n  PASS ' + pass + '   FAIL ' + fails.length);
+  if (fails.length) { console.log('\n  Failures:'); fails.forEach(f => console.log('   - ' + f)); }
+  process.exit(fails.length ? 1 : 0);
+})();
