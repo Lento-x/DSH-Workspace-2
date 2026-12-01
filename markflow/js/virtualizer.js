@@ -85,8 +85,12 @@
       this.ids[k] = b.id;
       var v = (carry && carry.has(b.id)) ? carry.get(b.id) : estimate(b, k);
       this.h[k] = v;
+      this.bit[k + 1] = v;
       this.total += v;
-      this._bump(k, v);
+    }
+    for (var i = 1; i <= n; i++) {
+      var parent = i + (i & -i);
+      if (parent <= n) this.bit[parent] += this.bit[i];
     }
     return this;
   };
@@ -116,7 +120,7 @@
     this._ro = null;
     if (global.ResizeObserver) {
       var self = this;
-      this._ro = new ResizeObserver(function () { self.requestRender(); });
+      this._ro = new ResizeObserver(function () { self.invalidateAll(); });
       this._ro.observe(this.scroller);
     }
   }
@@ -143,6 +147,24 @@
     this.applyTotal();
     this.first = 0;
     this.last = -1;
+    this.render(true);
+  };
+
+  Virtualizer.prototype.replaceRange = function (blocks, idx, removedCount, inserted) {
+    if (blocks.length !== this.heights.size || removedCount !== inserted.length) {
+      this.setDocument(this.li, blocks);
+      return;
+    }
+    this.blocks = blocks;
+    for (var i = idx; i < idx + removedCount; i++) {
+      var el = this.nodes.get(i);
+      if (el) { el.remove(); this.pool.push(el); this.nodes.delete(i); }
+    }
+    for (var j = 0; j < inserted.length; j++) {
+      this.heights.ids[idx + j] = inserted[j].id;
+      this.heights.set(idx + j, this.estimate(inserted[j], idx + j));
+    }
+    this.applyTotal();
     this.render(true);
   };
 
@@ -193,7 +215,7 @@
     // 1. Drop everything outside the window.
     var self = this;
     this.nodes.forEach(function (el, idx) {
-      if (idx < first || idx > last) { el.remove(); self.pool.push(el); self.nodes.delete(idx); }
+      if ((idx < first || idx > last) && !el.classList.contains('mf-editing')) { el.remove(); self.pool.push(el); self.nodes.delete(idx); }
     });
 
     // 2. Create the missing nodes first, so all writes happen before any reads.
@@ -269,7 +291,7 @@
     this.nodes.forEach(function (el, idx) {
       self.heights.set(idx, self.measure(el, self.blocks[idx]));
     });
-    // Off-screen blocks fall back to estimates scaled from what we just learned.
+    // Off-screen blocks keep their estimates until they enter the viewport.
     this.applyTotal();
     this.requestRender();
   };
@@ -284,7 +306,7 @@
     if (align === 'center') y -= Math.max(0, (vh - this.heights.get(idx)) / 2);
     else y -= 24;
     this.scroller.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
-    this.requestRender();
+    this.render(true);
   };
 
   /** Fraction 0..1 of the document scrolled - stable even with estimated heights. */

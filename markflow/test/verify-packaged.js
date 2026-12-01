@@ -33,6 +33,13 @@ function killTree(pid) { try { exec('taskkill /PID ' + pid + ' /T /F', () => {})
   fs.mkdirSync(path.dirname(shot), { recursive: true });
   fs.writeFileSync(shot, Buffer.from(cap.data, 'base64'));
   console.log('SHOT_BYTES ' + fs.statSync(shot).size);
+  const rich = await send('Runtime.evaluate', { expression: '(async()=>{const a=window.__app;await a.openText("打包 选区"+String.fromCharCode(10),"packaged-edit.md",null);const view=a.dom.content.querySelector(".mf-view");a.editor.selectText(view,"选区");a.action("bold");const editing=view.contentEditable==="true";const raw=a.serialize();return {editing:editing,raw:raw,ok:raw.indexOf("**选区**")>=0};})()', awaitPromise: true, returnByValue: true });
+  console.log('PACKAGED_EDIT ' + JSON.stringify(rich.result.value));
+  if (!rich.result.value || !rich.result.value.editing || !rich.result.value.ok) { try { ws.close(); } catch (_) {} killTree(child.pid); process.exit(6); }
+  const delimiters = await send('Runtime.evaluate', { expression: '(async()=>{const a=window.__app;await a.openText("普通 **粗体**"+String.fromCharCode(10),"packaged-delimiters.md",null);a.editor.enter(0);const strong=a.dom.content.querySelector("strong"),r=document.createRange();r.setStart(strong.firstChild,1);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);a.editor.updateContext();const markers=Array.from(a.dom.content.querySelectorAll(".mf-delimiter"));return {count:markers.length,editable:markers.every(m=>m.contentEditable==="true"&&m.getBoundingClientRect().width>0),before:getComputedStyle(strong,"::before").content,after:getComputedStyle(strong,"::after").content};})()', awaitPromise: true, returnByValue: true });
+  console.log('PACKAGED_DELIMITERS ' + JSON.stringify(delimiters.result.value));
+  const d = delimiters.result.value;
+  if (!d || d.count !== 2 || !d.editable || d.before !== 'none' || d.after !== 'none') { try { ws.close(); } catch (_) {} killTree(child.pid); process.exit(7); }
   try { ws.close(); } catch (_) {}
   killTree(child.pid); await sleep(600); process.exit(0);
 })().catch(e => { console.log('VERIFY_ERROR ' + e.message); process.exit(5); });

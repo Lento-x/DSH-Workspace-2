@@ -6,7 +6,6 @@ const fs = require('fs');
 const { registerHandlers, getRecent } = require('./handlers');
 
 let win = null;
-let forceQuit = false;
 const isMac = process.platform === 'darwin';
 if (process.argv.includes('--smoke')) { app.commandLine.appendSwitch('no-sandbox'); app.commandLine.appendSwitch('disable-gpu'); }
 
@@ -20,7 +19,8 @@ else {
   });
 
   app.whenReady().then(() => {
-    registerHandlers();
+    registerHandlers({ onRecentChange: buildMenu, trackRecent: !process.argv.includes('--smoke') });
+    buildMenu();
     if (process.argv.includes('--smoke')) { require('../test/smoke').run(); return; }
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -28,7 +28,6 @@ else {
 }
 
 app.on('window-all-closed', () => { if (!isMac) app.quit(); });
-app.on('before-quit', () => { forceQuit = true; });
 
 function createWindow() {
   win = new BrowserWindow({
@@ -40,6 +39,7 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false
     }
   });
+  let allowClose = false, closePending = false;
   win.loadFile(path.join(__dirname, '..', 'index.html'));
   win.once('ready-to-show', () => {
     win.show();
@@ -51,23 +51,33 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file://')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); }
+    const current = win && win.webContents.getURL().split('#')[0];
+    if (current && url.split('#')[0] === current) return;
+    e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url);
   });
   win.on('close', async (e) => {
-    if (forceQuit || !win) return;
+    if (!win || allowClose) return;
     e.preventDefault();
-    let dirty = false;
-    try { dirty = await win.webContents.executeJavaScript('!!(window.__app && window.__app.dirty)'); } catch (_) {}
-    if (!dirty) { win.destroy(); return; }
-    const r = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['保存', '放弃', '取消'], defaultId: 0, cancelId: 2,
-      message: '文档有未保存的修改。', detail: '关闭前是否保存？'
-    });
-    if (r.response === 0) { const ok = await win.webContents.executeJavaScript('window.__app.save().then(()=>true,()=>false)'); if (ok) win.destroy(); }
-    else if (r.response === 1) win.destroy();
+    if (closePending) return;
+    closePending = true;
+    try {
+      let dirty = false;
+      try { dirty = await win.webContents.executeJavaScript('!!(window.__app && window.__app.dirty)'); } catch (_) {}
+      if (!dirty) { allowClose = true; win.destroy(); return; }
+      const r = await dialog.showMessageBox(win, {
+        type: 'warning', buttons: ['保存', '放弃', '取消'], defaultId: 0, cancelId: 2,
+        message: '文档有未保存的修改。', detail: '关闭前是否保存？'
+      });
+      if (r.response === 0) {
+        const ok = await win.webContents.executeJavaScript('window.__app.save().then(ok=>ok===true,()=>false)');
+        if (ok) {
+          const dirtyAfterSave = await win.webContents.executeJavaScript('!!window.__app.dirty');
+          if (!dirtyAfterSave) { allowClose = true; win.destroy(); }
+        }
+      } else if (r.response === 1) { allowClose = true; win.destroy(); }
+    } finally { closePending = false; }
   });
   win.on('closed', () => { win = null; });
-  buildMenu();
 }
 
 function send(action) { if (win) win.webContents.send('menu:action', { action }); }
@@ -93,12 +103,12 @@ function buildMenu() {
         { label: '导出 HTML…', click: () => send('exportHtml') },
         { label: '导出 PDF…', click: () => send('exportPdf') },
         { label: '打印…', accelerator: 'CmdOrCtrl+P', click: () => send('print') },
-        { label: '偏好设置…', accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
+        { label: '偏好设置…', click: () => send('settings') },
         { type: 'separator' },
         { label: '打开演示', click: () => send('demo') },
         { label: '大文件压力测试（5MB）', click: () => send('largeDemo') },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { forceQuit = true; app.quit(); } }
+        isMac ? { role: 'close' } : { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { app.quit(); } }
       ]
     },
     {
@@ -113,15 +123,15 @@ function buildMenu() {
     },
     {
       label: '视图(&V)', submenu: [
-        { label: '源码 / 实时切换', accelerator: 'CmdOrCtrl+/', click: () => send('toggleSource') },
-        { label: '大纲开关', accelerator: 'CmdOrCtrl+\\', click: () => send('toggleOutline') },
-        { label: '主题切换', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('toggleTheme') },
+        { label: '源码 / 实时切换', click: () => send('toggleSource') },
+        { label: '大纲开关', click: () => send('toggleOutline') },
+        { label: '选择主题…', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('toggleTheme') },
         { type: 'separator' },
         { label: '放大', accelerator: 'CmdOrCtrl+Plus', click: () => send('zoomIn') },
         { label: '缩小', accelerator: 'CmdOrCtrl+-', click: () => send('zoomOut') },
         { label: '重置缩放', accelerator: 'CmdOrCtrl+0', click: () => send('zoomReset') },
         { type: 'separator' },
-        { label: '重新加载', role: 'reload' }, { label: '开发者工具', role: 'toggleDevTools' }
+        { label: '重新加载', accelerator: 'CmdOrCtrl+R', click: () => send('reload') }, { label: '开发者工具', role: 'toggleDevTools' }
       ]
     },
     {
@@ -131,6 +141,7 @@ function buildMenu() {
       ]
     }
   ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  try { Menu.setApplicationMenu(Menu.buildFromTemplate(template)); }
+  catch (e) { console.log('MENU_FALLBACK ' + e.message); Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: '文件(&F)', submenu: [{ label: '打开…', click: () => send('open') }, { label: '保存', click: () => send('save') }, { label: '退出', click: () => { app.quit(); } }] }])); }
 }
 

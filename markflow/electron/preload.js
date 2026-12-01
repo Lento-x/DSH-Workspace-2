@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('markflow', {
   isElectron: true,
   open: (defaultPath) => ipcRenderer.invoke('doc:open', defaultPath),
   read: (p) => ipcRenderer.invoke('doc:read', p),
-  save: (p, text) => ipcRenderer.invoke('doc:save', { path: p, text }),
+  save: (p, text, expectedMtime, force) => ipcRenderer.invoke('doc:save', { path: p, text, expectedMtime, force }),
   saveAs: (defaultName, text, defaultPath) => ipcRenderer.invoke('doc:saveAs', { defaultName, text, defaultPath }),
   export: (defaultName, text, filters) => ipcRenderer.invoke('doc:export', { defaultName, text, filters }),
   print: (html, title) => ipcRenderer.invoke('doc:print', { html, title }),

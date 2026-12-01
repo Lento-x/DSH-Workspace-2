@@ -10,83 +10,122 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3"/><path d="M8 14h8v7H8z"/></symbol>
-<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
-<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
-<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
-<symbol id="i-outline" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
-<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></symbol>
-<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
-<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
-<symbol id="i-source" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6"/><path d="M16 6l6 6-6 6"/></symbol>
-<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
-<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
-<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
-<symbol id="i-codeblock" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
-<symbol id="i-quote" viewBox="0 0 24 24"><path d="M7 7h4v4c0 3-2 5-4 6"/><path d="M15 7h4v4c0 3-2 5-4 6"/></symbol>
-<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
-<symbol id="i-hr" viewBox="0 0 24 24"><path d="M3 12h18"/></symbol>
-<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
-<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-<symbol id="i-code" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v1a5 5 0 0 1-5 5h-2"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v1a5 5 0 0 0 5 5h2"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+<symbol id="i-outline" viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12"/><circle cx="4" cy="5" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="19" r=".8"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.1-.9 2.1-1.9 0-1.1-.6-1.9.9-1.9h1.6A4.4 4.4 0 0 0 21 12.8C21 7.4 16.9 3 12 3z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1"/></symbol>
+<symbol id="i-source" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 16-5-5-9 9"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0l-2.4 2.4a5 5 0 0 0 7.1 7.1l1.4-1.4"/></symbol>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></symbol>
+<symbol id="i-codeblock" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9-3 3 3 3M11 15h6M11 9h6"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24"><path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+<symbol id="i-olist" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4h2v6M3 10h4M3 14h3a1.5 1.5 0 0 1 0 3H4l3 3H3"/></symbol>
+<symbol id="i-hr" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></symbol>
+<symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4h5a4 4 0 0 1 0 8H7zM7 12h6a4 4 0 0 1 0 8H7z"/></symbol>
+<symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4h8M6 20h8M14 4l-4 16"/></symbol>
+<symbol id="i-strike" viewBox="0 0 24 24"><path d="M4 12h16M17 6.5C16 4.8 14.3 4 12 4 9 4 7 5.3 7 7.3c0 1.2.7 2.1 2 2.7M7 17.5C8 19.2 9.7 20 12 20c3 0 5-1.3 5-3.3 0-1.1-.6-2-1.7-2.7"/></symbol>
+<symbol id="i-math" viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></symbol>
+<symbol id="i-mark" viewBox="0 0 24 24"><path d="m4 20 4-1L19 8l-3-3L5 16zM13 8l3 3M3 22h18"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></symbol>
+<symbol id="i-underline" viewBox="0 0 24 24"><path d="M7 4v5a5 5 0 0 0 10 0V4M5 20h14"/></symbol>
+<symbol id="i-heading" viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M6 12h12"/></symbol>
+<symbol id="i-paragraph" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-new" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4"/><path d="M12 11v6M9 14h6"/></symbol>
 </defs></svg>
 
 <div id="app">
-  <header id="toolbar">
-    <div class="tb-group">
-      <button class="tb" data-act="open" title="打开 (Ctrl+O)"><svg class="ic"><use href="#i-open"/></svg></button>
-      <button class="tb" data-act="save" title="保存 (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span class="dot" id="dirty-dot"></span></button>
+  <header id="toolbar" role="toolbar" aria-label="文档工具">
+    <div class="tb-group tb-file">
+      <button type="button" class="tb" data-act="new" title="新建 (Ctrl+N)" aria-label="新建文档"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg></button>
+      <button type="button" class="tb" data-act="open" title="打开 (Ctrl+O)" aria-label="打开"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-open"/></svg></button>
+      <button type="button" class="tb" id="btn-save" data-act="save" title="保存 (Ctrl+S)" aria-label="保存"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-save"/></svg><span class="dot" id="dirty-dot" aria-hidden="true"></span></button>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-group">
-      <button class="tb" data-act="undo" title="撤销 (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
-      <button class="tb" data-act="redo" title="重做 (Ctrl+Shift+Z)"><svg class="ic"><use href="#i-redo"/></svg></button>
+      <button type="button" class="tb" id="btn-undo" data-act="undo" title="撤销 (Ctrl+Z)" aria-label="撤销"><svg class="ic" viewBox="0 0 24 24"><use href="#i-undo"/></svg></button>
+      <button type="button" class="tb" id="btn-redo" data-act="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做"><svg class="ic" viewBox="0 0 24 24"><use href="#i-redo"/></svg></button>
     </div>
     <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button class="tb tb-text" data-act="bold" title="粗体 (Ctrl+B)"><b>B</b></button>
-      <button class="tb tb-text" data-act="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
-      <button class="tb tb-text" data-act="strike" title="删除线 (Alt+Shift+5)"><s>S</s></button>
-      <button class="tb" data-act="code" title="行内代码 (Ctrl+Shift+`)"><svg class="ic"><use href="#i-code"/></svg></button>
-      <button class="tb" data-act="link" title="链接 (Ctrl+K)"><svg class="ic"><use href="#i-link"/></svg></button>
+    <div class="tb-group tb-inline">
+      <button type="button" class="tb" data-act="bold" title="粗体 (Ctrl+B)" aria-label="粗体" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-bold"/></svg></button>
+      <button type="button" class="tb" data-act="italic" title="斜体 (Ctrl+I)" aria-label="斜体" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-italic"/></svg></button>
+      <button type="button" class="tb" data-act="underline" title="下划线 (Ctrl+U)" aria-label="下划线" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-underline"/></svg></button>
+      <button type="button" class="tb" data-act="strike" title="删除线 (Alt+Shift+5)" aria-label="删除线" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-strike"/></svg></button>
+      <button type="button" class="tb" data-act="code" title="行内代码 (Ctrl+Shift+`)" aria-label="行内代码" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-code"/></svg></button>
+      <button type="button" class="tb" data-act="mark" title="高亮 (Ctrl+Shift+H)" aria-label="高亮" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-mark"/></svg></button>
+      <button type="button" class="tb" data-act="link" title="链接 (Ctrl+K)" aria-label="链接" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></button>
     </div>
     <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button class="tb tb-text" data-act="h1" title="标题一 (Ctrl+1)">H1</button>
-      <button class="tb tb-text" data-act="h2" title="标题二 (Ctrl+2)">H2</button>
-      <button class="tb tb-text" data-act="h3" title="标题三 (Ctrl+3)">H3</button>
-      <button class="tb tb-text" data-act="h4" title="标题四 (Ctrl+4)">H4</button>
-      <button class="tb tb-text" data-act="h5" title="标题五 (Ctrl+5)">H5</button>
-      <button class="tb tb-text" data-act="h6" title="标题六 (Ctrl+6)">H6</button>
-    </div>
-    <div class="tb-sep"></div>
-    <div class="tb-group">
-      <button class="tb" data-act="list" title="无序列表 (Ctrl+Shift+])"><svg class="ic"><use href="#i-list"/></svg></button>
-      <button class="tb tb-text" data-act="olist" title="有序列表 (Ctrl+Shift+[)">1.</button>
-      <button class="tb" data-act="quote" title="引用 (Ctrl+Shift+Q)"><svg class="ic"><use href="#i-quote"/></svg></button>
-      <button class="tb" data-act="table" title="表格 (Ctrl+T)"><svg class="ic"><use href="#i-table"/></svg></button>
-      <button class="tb" data-act="codeblock" title="代码块 (Ctrl+Shift+K)"><svg class="ic"><use href="#i-codeblock"/></svg></button>
-      <button class="tb tb-text" data-act="mathblock" title="数学块 (Ctrl+Shift+M)">∑</button>
-      <button class="tb tb-text" data-act="mark" title="高亮 (Ctrl+Shift+H)">==</button>
-      <button class="tb" data-act="image" title="图片 (Ctrl+Shift+I)"><svg class="ic"><use href="#i-image"/></svg></button>
-      <button class="tb" data-act="hr" title="分隔线"><svg class="ic"><use href="#i-hr"/></svg></button>
+    <div class="tb-group tb-blocks">
+      <div class="menu-anchor">
+        <button type="button" class="tb tb-menu" id="btn-block-format" data-menu="block-menu" title="正文格式" aria-label="正文格式" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-heading"/></svg><span class="tb-label" id="block-format-label">正文</span><svg class="ic caret" viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
+        <div id="block-menu" class="dropdown format-menu hidden" role="menu" aria-label="正文格式">
+          <div class="menu-caption">段落</div>
+          <button type="button" class="menu-item" data-act="paragraph" title="正文"><svg class="ic" viewBox="0 0 24 24"><use href="#i-paragraph"/></svg><span>正文</span></button>
+          <button type="button" class="menu-item" data-act="h1" title="标题一 (Ctrl+1)"><span class="menu-h">H1</span><span>标题一</span><kbd>Ctrl 1</kbd></button>
+          <button type="button" class="menu-item" data-act="h2" title="标题二 (Ctrl+2)"><span class="menu-h">H2</span><span>标题二</span><kbd>Ctrl 2</kbd></button>
+          <button type="button" class="menu-item" data-act="h3" title="标题三 (Ctrl+3)"><span class="menu-h">H3</span><span>标题三</span><kbd>Ctrl 3</kbd></button>
+          <button type="button" class="menu-item" data-act="h4" title="标题四 (Ctrl+4)"><span class="menu-h">H4</span><span>标题四</span><kbd>Ctrl 4</kbd></button>
+          <button type="button" class="menu-item" data-act="h5" title="标题五 (Ctrl+5)"><span class="menu-h">H5</span><span>标题五</span><kbd>Ctrl 5</kbd></button>
+          <button type="button" class="menu-item" data-act="h6" title="标题六 (Ctrl+6)"><span class="menu-h">H6</span><span>标题六</span><kbd>Ctrl 6</kbd></button>
+          <div class="menu-divider"></div>
+          <button type="button" class="menu-item" data-act="list" title="无序列表 (Ctrl+Shift+])"><svg class="ic" viewBox="0 0 24 24"><use href="#i-list"/></svg><span>无序列表</span></button>
+          <button type="button" class="menu-item" data-act="olist" title="有序列表 (Ctrl+Shift+[)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-olist"/></svg><span>有序列表</span></button>
+          <button type="button" class="menu-item" data-act="quote" title="引用 (Ctrl+Shift+Q)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-quote"/></svg><span>引用</span></button>
+          <button type="button" class="menu-item" data-act="codeblock" title="代码块 (Ctrl+Shift+K)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-codeblock"/></svg><span>代码块</span></button>
+        </div>
+      </div>
+      <div class="menu-anchor">
+        <button type="button" class="tb tb-menu" id="btn-insert" data-menu="insert-menu" title="插入内容" aria-label="插入内容" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-plus"/></svg><span class="tb-label">插入</span><svg class="ic caret" viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
+        <div id="insert-menu" class="dropdown insert-menu hidden" role="menu" aria-label="插入内容">
+          <div class="menu-caption">插入内容</div>
+          <button type="button" class="menu-item" data-act="table" title="表格 (Ctrl+T)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-table"/></svg><span>表格</span><kbd>Ctrl T</kbd></button>
+          <button type="button" class="menu-item" data-act="mathblock" title="数学块 (Ctrl+Shift+M)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-math"/></svg><span>数学公式</span></button>
+          <button type="button" class="menu-item" data-act="image" title="图片 (Ctrl+Shift+I)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-image"/></svg><span>图片</span></button>
+          <button type="button" class="menu-item" data-act="hr" title="分隔线"><svg class="ic" viewBox="0 0 24 24"><use href="#i-hr"/></svg><span>分隔线</span></button>
+        </div>
+      </div>
     </div>
     <div class="tb-spacer"></div>
-    <div class="tb-group">
-      <button class="tb" data-act="find" title="查找 (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg></button>
-      <button class="tb" data-act="outline" title="大纲 (Ctrl+\)"><svg class="ic"><use href="#i-outline"/></svg></button>
-      <button class="tb" data-act="source" id="btn-source" title="源码/实时 (Ctrl+/)"><svg class="ic"><use href="#i-source"/></svg></button>
-      <button class="tb" data-act="theme" title="主题 (Ctrl+Shift+L)"><svg class="ic"><use href="#i-theme"/></svg></button>
-      <button class="tb" data-act="export" title="导出"><svg class="ic"><use href="#i-export"/></svg></button>
-      <button class="tb" data-act="settings" title="设置"><svg class="ic"><use href="#i-settings"/></svg></button>
+    <div class="tb-group tb-view">
+      <button type="button" class="tb" id="btn-find" data-act="find" title="查找 (Ctrl+F)" aria-label="查找" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-search"/></svg></button>
+      <button type="button" class="tb" id="btn-outline" data-act="outline" title="大纲 (Ctrl+\)" aria-label="大纲" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-outline"/></svg></button>
+      <button type="button" class="tb" data-act="source" id="btn-source" title="源码/实时 (Ctrl+/)" aria-label="源码或实时模式" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-source"/></svg></button>
+      <div class="menu-anchor">
+        <button type="button" class="tb tb-menu" id="btn-theme" data-act="theme" title="选择主题 (Ctrl+Shift+L)" aria-label="选择主题" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-theme"/></svg><span class="tb-label" id="theme-current">浅色</span><svg class="ic caret" viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
+        <div id="theme-menu" class="dropdown theme-menu hidden" role="menu" aria-label="选择主题">
+          <div class="menu-caption">外观主题</div>
+          <div id="theme-grid" class="theme-grid"></div>
+          <div id="typora-theme-section" class="hidden"><div class="menu-caption submenu-caption">Typora 导入</div><div id="typora-theme-grid" class="theme-grid"></div></div>
+        </div>
+      </div>
+      <div class="menu-anchor">
+        <button type="button" class="tb" id="btn-export" data-act="export" title="导出与打印" aria-label="导出与打印" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-export"/></svg></button>
+        <div id="export-menu" class="dropdown export-menu hidden" role="menu" aria-label="导出与打印">
+          <button type="button" class="menu-item" data-act="exportHtml"><svg class="ic" viewBox="0 0 24 24"><use href="#i-doc"/></svg><span>导出 HTML</span></button>
+          <button type="button" class="menu-item" data-act="exportPdf"><svg class="ic" viewBox="0 0 24 24"><use href="#i-doc"/></svg><span>导出 PDF</span></button>
+          <button type="button" class="menu-item" data-act="print" title="打印 (Ctrl+P)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-export"/></svg><span>打印</span><kbd>Ctrl P</kbd></button>
+        </div>
+      </div>
+      <button type="button" class="tb" id="btn-settings" data-act="settings" title="设置" aria-label="设置" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
     </div>
   </header>
 
   <div id="main">
     <aside id="outline" class="hidden">
-      <div class="panel-head"><span>大纲</span><button class="tb" data-act="outline" title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>
+      <div class="panel-head"><span>大纲</span><button type="button" class="tb" data-act="outline" title="关闭大纲" aria-label="关闭大纲"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <nav id="outline-list"></nav>
     </aside>
 
@@ -99,56 +138,79 @@
           <h1>MarkFlow</h1>
           <p class="tagline">所见即所得的 Markdown 阅读 / 编辑器<br><span class="muted">没有 2MB 上限 · 大文件依旧流畅</span></p>
           <div class="welcome-actions">
-            <button class="btn primary" data-act="open">打开文件…</button>
-            <button class="btn" data-act="demo">打开演示</button>
+            <button type="button" class="btn primary" data-act="new"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg>新建文档</button>
+            <button type="button" class="btn" data-act="open"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-open"/></svg>打开文件…</button>
+            <button type="button" class="btn" data-act="demo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg>打开演示</button>
           </div>
-          <div id="recent-wrap" class="hidden"><h3>最近打开</h3><ul id="recent-list"></ul></div>
-          <p class="hint">拖拽 .md 文件到窗口即可打开 · 点击段落编辑，移开即渲染</p>
+          <div id="recent-wrap" class="hidden"><div class="recent-head"><h3>最近打开</h3><button type="button" class="recent-clear" data-act="clearRecent">清空</button></div><ul id="recent-list"></ul></div>
+          <p class="hint">拖拽 Markdown 文件到窗口即可打开 · 点击正文直接编辑 · Ctrl+S 保存</p>
         </div>
       </div>
 
-      <div id="loading" class="hidden">
+      <div id="loading" class="hidden" role="status" aria-live="polite" aria-label="文档加载状态">
         <div class="load-card">
-          <div class="spinner"></div>
+          <div class="spinner" aria-hidden="true"></div>
           <div id="load-text">正在打开…</div>
-          <div class="progress"><div id="load-bar"></div></div>
+          <div class="progress" id="load-progress" role="progressbar" aria-label="解析进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="load-bar"></div></div>
         </div>
       </div>
 
-      <div id="findbar" class="hidden">
-        <svg class="ic find-ic"><use href="#i-search"/></svg>
-        <input id="find-input" type="text" placeholder="查找… (Enter 下一个)" spellcheck="false">
-        <span id="find-count">0 / 0</span>
-        <button class="tb" data-act="findPrev" title="上一个"><svg class="ic"><use href="#i-up"/></svg></button>
-        <button class="tb" data-act="findNext" title="下一个"><svg class="ic"><use href="#i-down"/></svg></button>
-        <button class="tb" data-act="findClose" title="关闭 (Esc)"><svg class="ic"><use href="#i-close"/></svg></button>
+      <div id="findbar" class="hidden" role="search" aria-label="文档查找">
+        <svg class="ic find-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="find-input" type="text" placeholder="查找文档内容…" aria-label="查找内容" spellcheck="false" autocomplete="off">
+        <span id="find-count" aria-live="polite">0 / 0</span>
+        <button type="button" class="tb" data-act="findPrev" title="上一个 (Shift+F3)" aria-label="上一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button>
+        <button type="button" class="tb" data-act="findNext" title="下一个 (F3)" aria-label="下一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <button type="button" class="tb" data-act="findClose" title="关闭 (Esc)" aria-label="关闭查找"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
 
-      <div id="settings" class="hidden">
-        <div class="panel-head"><span>设置</span><button class="tb" data-act="settingsClose"><svg class="ic"><use href="#i-close"/></svg></button></div>
+      <div id="settings" class="hidden" role="dialog" aria-label="设置">
+        <div class="panel-head"><span>设置</span><button type="button" class="tb" data-act="settingsClose" title="关闭设置" aria-label="关闭设置"><svg class="ic" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
         <div class="settings-body">
-          <label>正文字号 <span id="fs-val">16px</span><input id="set-font" type="range" min="13" max="24" step="1"></label>
-          <label>内容宽度 <span id="lw-val">860px</span><input id="set-width" type="range" min="560" max="1400" step="20"></label>
-          <label>点击编辑方式<select id="set-click"><option value="single">单击进入编辑</option><option value="double">双击进入编辑</option></select></label>
-          <div class="settings-sub">扩展</div>
-          <div class="settings-presets">
-            <button class="btn mini" data-act="extCM">CommonMark</button>
-            <button class="btn mini" data-act="extGFM">GFM</button>
-            <button class="btn mini" data-act="extAll">全部</button>
-          </div>
-          <label class="chk"><input id="set-tables" type="checkbox"> 表格（GFM）</label>
-          <label class="chk"><input id="set-tasks" type="checkbox"> 任务列表（GFM）</label>
-          <label class="chk"><input id="set-strike" type="checkbox"> 删除线 ~~（GFM）</label>
-          <label class="chk"><input id="set-autolink" type="checkbox"> 裸 URL 自动链接（GFM）</label>
-          <label class="chk"><input id="set-mark" type="checkbox"> ==高亮==</label>
-          <label class="chk"><input id="set-footnotes" type="checkbox"> 脚注 [^1]</label>
-          <label class="chk"><input id="set-math" type="checkbox"> 数学公式 (KaTeX)</label>
-          <label class="chk"><input id="set-frontmatter" type="checkbox"> Front matter（YAML）</label>
-          <label class="chk"><input id="set-html" type="checkbox"> 渲染原始 HTML</label>
-          <div class="settings-sub">安全</div>
-          <label class="chk"><input id="set-sanitize" type="checkbox"> 净化原始 HTML</label>
-          <label>主题<select id="set-theme"><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">护眼</option><option value="paper">学术纸面</option><option value="terminal">终端</option><option value="newsprint">报纸</option><option value="pastel">柔彩</option><option value="nord">冷灰</option><option value="ink">高对比</option><optgroup label="Typora 导入" id="theme-optgroup-typora"></optgroup></select></label>
-          <div class="settings-foot"><button class="btn" data-act="settingsReset">恢复默认</button></div>
+          <section class="settings-section" aria-label="编辑体验">
+            <div class="settings-sub first">编辑体验</div>
+            <div class="setting-row">
+              <div class="setting-label"><label for="set-font">正文字号</label><output id="fs-val" for="set-font">16px</output></div>
+              <input id="set-font" type="range" min="12" max="32" step="1" aria-label="正文字号">
+            </div>
+            <div class="setting-row">
+              <div class="setting-label"><label for="set-width">内容宽度</label><output id="lw-val" for="set-width">860px</output></div>
+              <input id="set-width" type="range" min="560" max="1400" step="20" aria-label="内容宽度">
+            </div>
+            <div class="setting-row">
+              <label class="setting-name" for="set-click">点击编辑方式</label>
+              <select id="set-click"><option value="single">单击进入编辑</option><option value="double">双击进入编辑</option></select>
+            </div>
+          </section>
+          <section class="settings-section" aria-label="Markdown 扩展">
+            <div class="settings-sub">Markdown 扩展</div>
+            <div class="settings-presets" aria-label="扩展预设">
+              <button type="button" class="btn mini" data-act="extCM" aria-pressed="false">CommonMark</button>
+              <button type="button" class="btn mini" data-act="extGFM" aria-pressed="false">GFM</button>
+              <button type="button" class="btn mini" data-act="extAll" aria-pressed="false">全部</button>
+            </div>
+            <div class="settings-checks">
+              <label class="chk"><input id="set-tables" type="checkbox"><span class="chk-label">表格（GFM）</span></label>
+              <label class="chk"><input id="set-tasks" type="checkbox"><span class="chk-label">任务列表（GFM）</span></label>
+              <label class="chk"><input id="set-strike" type="checkbox"><span class="chk-label">删除线 ~~（GFM）</span></label>
+              <label class="chk"><input id="set-autolink" type="checkbox"><span class="chk-label">裸 URL 自动链接（GFM）</span></label>
+              <label class="chk"><input id="set-mark" type="checkbox"><span class="chk-label">==高亮==</span></label>
+              <label class="chk"><input id="set-footnotes" type="checkbox"><span class="chk-label">脚注 [^1]</span></label>
+              <label class="chk"><input id="set-math" type="checkbox"><span class="chk-label">数学公式（KaTeX）</span></label>
+              <label class="chk"><input id="set-frontmatter" type="checkbox"><span class="chk-label">Front matter（YAML）</span></label>
+              <label class="chk"><input id="set-html" type="checkbox"><span class="chk-label">渲染原始 HTML</span></label>
+            </div>
+          </section>
+          <section class="settings-section" aria-label="安全与主题">
+            <div class="settings-sub">安全与主题</div>
+            <label class="chk" id="sanitize-row"><input id="set-sanitize" type="checkbox"><span class="chk-label">净化原始 HTML</span></label>
+            <p class="settings-note" id="sanitize-note">仅在渲染原始 HTML 时生效，建议保持开启。</p>
+            <div class="setting-row theme-row">
+              <label class="setting-name" for="set-theme">主题</label>
+              <select id="set-theme"><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">护眼</option><option value="paper">学术纸面</option><option value="terminal">终端</option><option value="newsprint">报纸</option><option value="pastel">柔彩</option><option value="nord">冷灰</option><option value="ink">高对比</option><optgroup label="Typora 导入" id="theme-optgroup-typora"></optgroup></select>
+            </div>
+          </section>
+          <div class="settings-foot"><button type="button" class="btn" data-act="settingsReset"><svg class="ic" viewBox="0 0 24 24"><use href="#i-undo"/></svg>恢复默认</button></div>
         </div>
       </div>
     </div>
@@ -167,7 +229,15 @@
   </footer>
 </div>
 
-<div id="toast" class="hidden"></div>
+<div id="modal" class="modal-layer hidden">
+  <section class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message">
+    <h2 id="modal-title"></h2>
+    <p id="modal-message"></p>
+    <p id="modal-detail" class="modal-detail"></p>
+    <div id="modal-actions" class="modal-actions"></div>
+  </section>
+</div>
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script src="node_modules/katex/dist/katex.min.js"></script>
 <script src="js/lexer.js"></script>
@@ -175,6 +245,7 @@
 <script src="js/highlighter.js"></script>
 <script src="js/render.js"></script>
 <script src="js/virtualizer.js"></script>
+<script src="js/serializer.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/platform.js"></script>
 <script src="js/typora-themes.js"></script>

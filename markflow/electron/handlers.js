@@ -8,6 +8,10 @@ const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 
+let onRecentChange = null;
+let trackRecent = true;
+let katexCssPromise = null;
+
 const MD_FILTERS = [
   { name: 'Markdown 文档', extensions: ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'mdx', 'txt'] },
   { name: '所有文件', extensions: ['*'] }
@@ -34,9 +38,13 @@ async function readDoc(p) {
 async function atomicWrite(p, text) {
   const dir = path.dirname(p);
   const tmp = path.join(dir, '.' + path.basename(p) + '.tmp-' + process.pid + '-' + Date.now());
-  await fsp.writeFile(tmp, text, 'utf8');
-  try { await fsp.rename(tmp, p); }
-  catch (e) { try { await fsp.unlink(tmp); } catch (_) {} throw e; }
+  try {
+    await fsp.writeFile(tmp, text, 'utf8');
+    await fsp.rename(tmp, p);
+  } catch (e) {
+    try { await fsp.unlink(tmp); } catch (_) {}
+    throw e;
+  }
   const st = await fsp.stat(p);
   return { bytes: Buffer.byteLength(text, 'utf8'), mtime: st.mtimeMs };
 }
@@ -47,43 +55,76 @@ function getRecent() {
   catch (_) { return []; }
 }
 function addRecent(p) {
-  if (!p) return getRecent();
+  if (!p || !trackRecent) return getRecent();
   let a = getRecent().filter(x => x && x.path !== p);
   a.unshift({ path: p, name: path.basename(p), at: Date.now() });
   a = a.slice(0, 12);
   try { fs.mkdirSync(path.dirname(recentFile()), { recursive: true }); fs.writeFileSync(recentFile(), JSON.stringify(a)); } catch (_) {}
+  if (onRecentChange) { try { onRecentChange(); } catch (_) {} }
   return a;
 }
 
 function win() { return BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null; }
 
+async function prepareHtml(html) {
+  if (!html || html.indexOf('<!-- MARKFLOW_KATEX -->') < 0) return html;
+  if (!katexCssPromise) {
+    katexCssPromise = (async () => {
+      const base = path.join(__dirname, '..', 'node_modules', 'katex', 'dist');
+      let css = await fsp.readFile(path.join(base, 'katex.min.css'), 'utf8');
+      const matches = Array.from(css.matchAll(/url\((['"]?)(fonts\/[^)'"\s]+)\1\)/g));
+      const seen = new Set();
+      for (const m of matches) {
+        if (seen.has(m[0])) continue;
+        seen.add(m[0]);
+        const data = await fsp.readFile(path.join(base, m[2]));
+        const mime = /\.woff2$/i.test(m[2]) ? 'font/woff2' : /\.woff$/i.test(m[2]) ? 'font/woff' : 'font/ttf';
+        css = css.split(m[0]).join('url(data:' + mime + ';base64,' + data.toString('base64') + ')');
+      }
+      return css;
+    })().catch(e => { katexCssPromise = null; throw e; });
+  }
+  return html.replace('<!-- MARKFLOW_KATEX -->', '<style>' + await katexCssPromise + '</style>');
+}
+
 async function printHtml(html, title, toPdf, defaultName) {
-  const tmp = path.join(os.tmpdir(), 'markflow-print-' + Date.now() + '.html');
+  let outputPath = null;
+  if (toPdf) {
+    const res = await dialog.showSaveDialog(win(), {
+      title: '导出 PDF', defaultPath: defaultName || (title || 'document') + '.pdf',
+      filters: [{ name: 'PDF 文档', extensions: ['pdf'] }]
+    });
+    if (res.canceled || !res.filePath) return null;
+    outputPath = res.filePath;
+  }
+  html = await prepareHtml(html);
+  const tmp = path.join(os.tmpdir(), 'markflow-print-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(16).slice(2) + '.html');
   await fsp.writeFile(tmp, html, 'utf8');
-  const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+  const w = new BrowserWindow({ show: false, webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   try {
     await w.loadFile(tmp);
-    await new Promise(r => setTimeout(r, 250));
+    await w.webContents.executeJavaScript("Promise.race([Promise.all(Array.from(document.images).map(function(img){return img.complete?Promise.resolve():new Promise(function(r){img.addEventListener('load',r,{once:true});img.addEventListener('error',r,{once:true});});})),new Promise(function(r){setTimeout(r,5000);})])");
     if (toPdf) {
       const data = await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4' });
-      const res = await dialog.showSaveDialog(win(), {
-        title: '导出 PDF', defaultPath: defaultName || (title || 'document') + '.pdf',
-        filters: [{ name: 'PDF 文档', extensions: ['pdf'] }]
-      });
-      if (res.canceled || !res.filePath) return null;
-      await fsp.writeFile(res.filePath, data);
-      return { path: res.filePath, name: path.basename(res.filePath), bytes: data.length };
+      await fsp.writeFile(outputPath, data);
+      return { path: outputPath, name: path.basename(outputPath), bytes: data.length };
     }
-    w.webContents.print({ printBackground: true }, () => {});
-    await new Promise(r => setTimeout(r, 400));
-    return { printed: true };
+    return await new Promise((resolve, reject) => {
+      w.webContents.print({ printBackground: true }, (success, reason) => {
+        if (success || /cancel/i.test(reason || '')) resolve({ printed: success, cancelled: !success });
+        else reject(new Error(reason || '打印失败'));
+      });
+    });
   } finally {
     try { w.destroy(); } catch (_) {}
     try { await fsp.unlink(tmp); } catch (_) {}
   }
 }
 
-function registerHandlers() {
+function registerHandlers(options) {
+  onRecentChange = options && options.onRecentChange;
+  trackRecent = !options || options.trackRecent !== false;
   const handle = (ch, fn) => ipcMain.handle(ch, async (e, arg) => {
     try { return await fn(arg, e); }
     catch (err) { return { error: String(err && err.message || err) }; }
@@ -97,7 +138,18 @@ function registerHandlers() {
     const doc = await readDoc(r.filePaths[0]); addRecent(doc.path); return doc;
   });
   handle('doc:read', async (p) => { const d = await readDoc(p); addRecent(p); return d; });
-  handle('doc:save', async (a) => { const r = await atomicWrite(a.path, a.text); addRecent(a.path); return Object.assign({ ok: true, path: a.path }, r); });
+  handle('doc:save', async (a) => {
+    if (a.expectedMtime != null && !a.force) {
+      try {
+        const st = await fsp.stat(a.path);
+        if (Math.abs(st.mtimeMs - a.expectedMtime) > 0.5) return { code: 'external-modified', error: '文件已在其他程序中修改。', mtime: st.mtimeMs };
+      } catch (err) {
+        if (err && err.code === 'ENOENT') return { code: 'external-modified', error: '文件已被移动或删除。' };
+        throw err;
+      }
+    }
+    const r = await atomicWrite(a.path, a.text); addRecent(a.path); return Object.assign({ ok: true, path: a.path }, r);
+  });
   handle('doc:saveAs', async (a) => {
     const r = await dialog.showSaveDialog(win(), { title: '另存为', defaultPath: a.defaultPath || a.defaultName || 'Untitled.md', filters: MD_FILTERS });
     if (r.canceled || !r.filePath) return null;
@@ -107,14 +159,15 @@ function registerHandlers() {
   handle('doc:export', async (a) => {
     const r = await dialog.showSaveDialog(win(), { title: '导出', defaultPath: a.defaultName || 'document.html', filters: a.filters || [{ name: 'HTML 网页', extensions: ['html'] }] });
     if (r.canceled || !r.filePath) return null;
-    await fsp.writeFile(r.filePath, a.text, 'utf8');
-    return { path: r.filePath, name: path.basename(r.filePath), bytes: Buffer.byteLength(a.text, 'utf8') };
+    const html = await prepareHtml(a.text);
+    await fsp.writeFile(r.filePath, html, 'utf8');
+    return { path: r.filePath, name: path.basename(r.filePath), bytes: Buffer.byteLength(html, 'utf8') };
   });
   handle('doc:print', async (a) => printHtml(a.html, a.title, false));
   handle('doc:pdf', async (a) => printHtml(a.html, a.title, true, a.defaultName));
   handle('doc:stat', async (p) => { try { const st = await fsp.stat(p); return { exists: true, size: st.size, mtime: st.mtimeMs }; } catch (_) { return { exists: false }; } });
   handle('recent:get', async () => getRecent());
-  handle('recent:clear', async () => { try { fs.unlinkSync(recentFile()); } catch (_) {} return []; });
+  handle('recent:clear', async () => { try { fs.unlinkSync(recentFile()); } catch (_) {} if (onRecentChange) onRecentChange(); return []; });
   handle('win:title', async (t) => { const w = win(); if (w) w.setTitle(t); return true; });
   handle('app:info', async () => ({ electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, version: app.getVersion() }));
   handle('app:dirty', async () => { const w = win(); if (!w) return false; try { return await w.webContents.executeJavaScript('!!(window.__app && window.__app.dirty)'); } catch (_) { return false; } });
@@ -136,4 +189,4 @@ function registerHandlers() {
   handle('shell:open', async (u) => { if (/^(https?:|mailto:)/i.test(u)) await shell.openExternal(u); return true; });
 }
 
-module.exports = { registerHandlers };
+module.exports = { registerHandlers, getRecent };

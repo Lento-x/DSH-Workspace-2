@@ -4,6 +4,7 @@ require('../js/lexer.js');
 require('../js/inline.js');
 require('../js/highlighter.js');
 require('../js/render.js');
+require('../js/virtualizer.js');
 require('../js/typora-themes.js');
 const MF = globalThis.MF;
 const BT = String.fromCharCode(96);
@@ -107,6 +108,16 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   eq('relex round-trip', edited.map(b => b.raw).join(''), 'Split into two.\n\nAnother block.\n');
   ok('relex line continuity', edited.every((b, i) => i === 0
       ? b.start === target.start : b.start === edited[i - 1].end));
+
+  const hm = new MF.HeightMap(0), hmBlocks = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  hm.rebuild(hmBlocks, (b, i) => 10 * (i + 1));
+  eq('height map linear rebuild total', hm.total, 60);
+  eq('height map prefix sum', hm.prefix(2), 30);
+  eq('height map offset lookup', hm.indexAt(10), 1);
+  hm.set(1, 25);
+  eq('height map incremental update', hm.total, 65);
+  hm.rebuild(hmBlocks, () => 100);
+  eq('height map rebuild carries measurements', hm.total, 65);
 
   /* ============ 5. Inline rendering ============ */
   const I = MF.inline;
