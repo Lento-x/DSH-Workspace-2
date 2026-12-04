@@ -16,6 +16,7 @@
 <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v1a5 5 0 0 0 5 5h2"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
 <symbol id="i-outline" viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12"/><circle cx="4" cy="5" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="19" r=".8"/></symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
 <symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.1-.9 2.1-1.9 0-1.1-.6-1.9.9-1.9h1.6A4.4 4.4 0 0 0 21 12.8C21 7.4 16.9 3 12 3z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></symbol>
 <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></symbol>
 <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1"/></symbol>
@@ -27,6 +28,7 @@
 <symbol id="i-quote" viewBox="0 0 24 24"><path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
 <symbol id="i-olist" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4h2v6M3 10h4M3 14h3a1.5 1.5 0 0 1 0 3H4l3 3H3"/></symbol>
+<symbol id="i-task" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="7" rx="1.5"/><path d="m5.5 8 1.5 1.5 2.5-2.5M14 8h7M14 16h7"/><rect x="3.5" y="12.5" width="7" height="7" rx="1.5"/></symbol>
 <symbol id="i-hr" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
@@ -43,6 +45,9 @@
 <symbol id="i-paragraph" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h14"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-new" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4"/><path d="M12 11v6M9 14h6"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 12h3M18 12h3M12 3v3M12 18v3"/></symbol>
+<symbol id="i-typewriter" viewBox="0 0 24 24"><path d="M4 12h16M8 7l4-3 4 3M8 17l4 3 4-3"/></symbol>
+<symbol id="i-replace" viewBox="0 0 24 24"><path d="M4 7h11l-3-3M15 7l-3 3M20 17H9l3 3M9 17l3-3"/></symbol>
 </defs></svg>
 
 <div id="app">
@@ -100,8 +105,8 @@
     </div>
     <div class="tb-spacer"></div>
     <div class="tb-group tb-view">
-      <button type="button" class="tb" id="btn-find" data-act="find" title="查找 (Ctrl+F)" aria-label="查找" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-search"/></svg></button>
-      <button type="button" class="tb" id="btn-outline" data-act="outline" title="大纲 (Ctrl+\)" aria-label="大纲" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-outline"/></svg></button>
+      <button type="button" class="tb" id="btn-find" data-act="find" title="查找与替换 (Ctrl+F / Ctrl+H)" aria-label="查找" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-search"/></svg></button>
+      <button type="button" class="tb" id="btn-outline" data-act="outline" title="侧边栏：文件与大纲 (Ctrl+\)" aria-label="大纲" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-outline"/></svg></button>
       <button type="button" class="tb" data-act="source" id="btn-source" title="源码/实时 (Ctrl+/)" aria-label="源码或实时模式" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-source"/></svg></button>
       <div class="menu-anchor">
         <button type="button" class="tb tb-menu" id="btn-theme" data-act="theme" title="选择主题 (Ctrl+Shift+L)" aria-label="选择主题" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-theme"/></svg><span class="tb-label" id="theme-current">浅色</span><svg class="ic caret" viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
@@ -119,31 +124,69 @@
           <button type="button" class="menu-item" data-act="print" title="打印 (Ctrl+P)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-export"/></svg><span>打印</span><kbd>Ctrl P</kbd></button>
         </div>
       </div>
-      <button type="button" class="tb" id="btn-settings" data-act="settings" title="设置" aria-label="设置" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
+      <button type="button" class="tb" id="btn-settings" data-act="settings" title="偏好设置 (Ctrl+,)" aria-label="设置" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
     </div>
   </header>
 
   <div id="main">
-    <aside id="outline" class="hidden">
-      <div class="panel-head"><span>大纲</span><button type="button" class="tb" data-act="outline" title="关闭大纲" aria-label="关闭大纲"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-      <nav id="outline-list"></nav>
+    <aside id="outline" class="hidden" aria-label="侧边栏">
+      <div class="sb-tabs">
+        <button type="button" class="sb-tab active" id="tab-btn-outline" data-act="outlineTab" aria-selected="true">大纲</button>
+        <button type="button" class="sb-tab" id="tab-btn-files" data-act="filesTab" aria-selected="false">文件</button>
+        <button type="button" class="tb sb-close" data-act="outline" title="隐藏侧边栏 (Ctrl+\)" aria-label="关闭侧边栏"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div id="pane-outline" class="sb-pane">
+        <div class="sb-search-wrap">
+          <svg class="ic sb-search-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="outline-filter" type="text" class="sb-search" placeholder="筛选大纲标题…" spellcheck="false" autocomplete="off" aria-label="筛选大纲标题">
+        </div>
+        <nav id="outline-list"></nav>
+      </div>
+
+      <div id="pane-files" class="sb-pane hidden">
+        <div class="sb-folder-bar">
+          <span id="folder-name" class="sb-folder-name" title="当前文件夹">未打开文件夹</span>
+          <button type="button" class="btn mini sb-folder-btn" data-act="openFolder" title="选择文件夹 (Ctrl+Shift+O)">打开目录</button>
+        </div>
+        <div class="sb-search-wrap">
+          <svg class="ic sb-search-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="files-filter" type="text" class="sb-search" placeholder="筛选文件名…" spellcheck="false" autocomplete="off" aria-label="筛选文件">
+        </div>
+        <div id="files-list" class="files-list"></div>
+      </div>
     </aside>
 
     <div id="editor-wrap">
       <div id="scroller"><div id="write"></div></div>
 
+      <!-- Floating selection mini-bar (Typora quick formatting) -->
+      <div id="float-bar" class="float-bar hidden" role="toolbar" aria-label="选区快捷格式">
+        <button type="button" class="fb-btn" data-act="bold" title="粗体 (Ctrl+B)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-bold"/></svg></button>
+        <button type="button" class="fb-btn" data-act="italic" title="斜体 (Ctrl+I)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-italic"/></svg></button>
+        <button type="button" class="fb-btn" data-act="strike" title="删除线"><svg class="ic" viewBox="0 0 24 24"><use href="#i-strike"/></svg></button>
+        <button type="button" class="fb-btn" data-act="code" title="行内代码"><svg class="ic" viewBox="0 0 24 24"><use href="#i-code"/></svg></button>
+        <button type="button" class="fb-btn" data-act="mark" title="高亮"><svg class="ic" viewBox="0 0 24 24"><use href="#i-mark"/></svg></button>
+        <button type="button" class="fb-btn" data-act="link" title="链接 (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></button>
+        <span class="fb-sep"></span>
+        <button type="button" class="fb-btn fb-txt" data-act="h1" title="一级标题">H1</button>
+        <button type="button" class="fb-btn fb-txt" data-act="h2" title="二级标题">H2</button>
+        <button type="button" class="fb-btn fb-txt" data-act="quote" title="引用">”</button>
+      </div>
+
       <div id="welcome">
         <div class="welcome-card">
           <div class="logo">M<span>↓</span></div>
           <h1>MarkFlow</h1>
-          <p class="tagline">所见即所得的 Markdown 阅读 / 编辑器<br><span class="muted">没有 2MB 上限 · 大文件依旧流畅</span></p>
+          <p class="tagline">纯粹、流畅的所见即所得 Markdown 阅读与写作<br><span class="muted">实时语法渲染 · 无 2MB 文件上限 · 10MB+ 大文档秒开</span></p>
           <div class="welcome-actions">
             <button type="button" class="btn primary" data-act="new"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg>新建文档</button>
             <button type="button" class="btn" data-act="open"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-open"/></svg>打开文件…</button>
+            <button type="button" class="btn" data-act="openFolder"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sidebar"/></svg>打开文件夹…</button>
             <button type="button" class="btn" data-act="demo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg>打开演示</button>
           </div>
           <div id="recent-wrap" class="hidden"><div class="recent-head"><h3>最近打开</h3><button type="button" class="recent-clear" data-act="clearRecent">清空</button></div><ul id="recent-list"></ul></div>
-          <p class="hint">拖拽 Markdown 文件到窗口即可打开 · 点击正文直接编辑 · Ctrl+S 保存</p>
+          <p class="hint">输入 <code># </code>、<code>- [ ] </code>、<code>```js</code>、<code>**粗体**</code> 实时渲染 · 拖放文件即开 · Ctrl+/ 切换源码</p>
         </div>
       </div>
 
@@ -155,31 +198,45 @@
         </div>
       </div>
 
-      <div id="findbar" class="hidden" role="search" aria-label="文档查找">
-        <svg class="ic find-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="find-input" type="text" placeholder="查找文档内容…" aria-label="查找内容" spellcheck="false" autocomplete="off">
-        <span id="find-count" aria-live="polite">0 / 0</span>
-        <button type="button" class="tb" data-act="findPrev" title="上一个 (Shift+F3)" aria-label="上一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button>
-        <button type="button" class="tb" data-act="findNext" title="下一个 (F3)" aria-label="下一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
-        <button type="button" class="tb" data-act="findClose" title="关闭 (Esc)" aria-label="关闭查找"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <div id="findbar" class="hidden" role="search" aria-label="文档查找与替换">
+        <div class="find-row">
+          <button type="button" class="tb find-expand" id="btn-find-expand" data-act="toggleReplaceRow" title="展开/收起替换 (Ctrl+H)" aria-label="切换替换栏"><svg class="ic" viewBox="0 0 24 24"><use href="#i-replace"/></svg></button>
+          <input id="find-input" type="text" placeholder="查找内容…" aria-label="查找内容" spellcheck="false" autocomplete="off">
+          <button type="button" class="tb find-opt" id="btn-find-case" data-act="toggleFindCase" title="区分大小写" aria-pressed="false">Aa</button>
+          <span id="find-count" aria-live="polite">0 / 0</span>
+          <button type="button" class="tb" data-act="findPrev" title="上一个 (Shift+F3)" aria-label="上一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button>
+          <button type="button" class="tb" data-act="findNext" title="下一个 (F3)" aria-label="下一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <button type="button" class="tb" data-act="findClose" title="关闭 (Esc)" aria-label="关闭查找"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="find-row replace-row hidden" id="replace-row">
+          <span class="replace-spacer"></span>
+          <input id="replace-input" type="text" placeholder="替换为…" aria-label="替换为" spellcheck="false" autocomplete="off">
+          <button type="button" class="btn mini find-act-btn" data-act="replaceOne">替换</button>
+          <button type="button" class="btn mini find-act-btn" data-act="replaceAll">全部</button>
+        </div>
       </div>
 
       <div id="settings" class="hidden" role="dialog" aria-label="设置">
-        <div class="panel-head"><span>设置</span><button type="button" class="tb" data-act="settingsClose" title="关闭设置" aria-label="关闭设置"><svg class="ic" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
+        <div class="panel-head"><span>偏好设置</span><button type="button" class="tb" data-act="settingsClose" title="关闭设置" aria-label="关闭设置"><svg class="ic" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
         <div class="settings-body">
-          <section class="settings-section" aria-label="编辑体验">
-            <div class="settings-sub first">编辑体验</div>
+          <section class="settings-section" aria-label="编辑与阅读体验">
+            <div class="settings-sub first">编辑与阅读体验</div>
             <div class="setting-row">
               <div class="setting-label"><label for="set-font">正文字号</label><output id="fs-val" for="set-font">16px</output></div>
               <input id="set-font" type="range" min="12" max="32" step="1" aria-label="正文字号">
             </div>
             <div class="setting-row">
-              <div class="setting-label"><label for="set-width">内容宽度</label><output id="lw-val" for="set-width">860px</output></div>
+              <div class="setting-label"><label for="set-width">内容最大宽度</label><output id="lw-val" for="set-width">860px</output></div>
               <input id="set-width" type="range" min="560" max="1400" step="20" aria-label="内容宽度">
             </div>
             <div class="setting-row">
-              <label class="setting-name" for="set-click">点击编辑方式</label>
-              <select id="set-click"><option value="single">单击进入编辑</option><option value="double">双击进入编辑</option></select>
+              <label class="setting-name" for="set-click">进入编辑方式</label>
+              <select id="set-click"><option value="single">单击直接编辑（Typora 默认）</option><option value="double">双击进入编辑（阅读优先）</option></select>
+            </div>
+            <div class="settings-checks">
+              <label class="chk"><input id="set-focus" type="checkbox"><span class="chk-label">专注模式（F8 · 弱化非当前段落）</span></label>
+              <label class="chk"><input id="set-typewriter" type="checkbox"><span class="chk-label">打字机模式（F9 · 光标保持居中）</span></label>
+              <label class="chk"><input id="set-toolbar" type="checkbox"><span class="chk-label">显示顶部工具栏（隐藏时享纯净纸面）</span></label>
             </div>
           </section>
           <section class="settings-section" aria-label="Markdown 扩展">
@@ -213,20 +270,70 @@
           <div class="settings-foot"><button type="button" class="btn" data-act="settingsReset"><svg class="ic" viewBox="0 0 24 24"><use href="#i-undo"/></svg>恢复默认</button></div>
         </div>
       </div>
+
+      <!-- Typora-style Word Count Popover -->
+      <div id="stats-popover" class="stats-popover hidden" role="dialog" aria-label="文档统计">
+        <div class="stats-head">文档统计</div>
+        <div class="stats-row"><span>预计阅读</span><strong id="pop-read">0 分钟</strong></div>
+        <div class="stats-row"><span>词数（中英混合）</span><strong id="pop-words">0</strong></div>
+        <div class="stats-row"><span>字符数</span><strong id="pop-chars">0</strong></div>
+        <div class="stats-row"><span>总行数</span><strong id="pop-lines">0</strong></div>
+        <div class="stats-row"><span>Markdown 区块</span><strong id="pop-blocks">0</strong></div>
+        <div class="stats-row stats-perf"><span>当前渲染节点</span><strong id="pop-dom">0</strong></div>
+      </div>
     </div>
   </div>
 
   <footer id="statusbar">
+    <button type="button" class="st-btn" id="st-btn-sidebar" data-act="outline" title="显示 / 隐藏侧边栏 (Ctrl+\)" aria-label="切换侧边栏"><svg class="ic" viewBox="0 0 24 24"><use href="#i-sidebar"/></svg></button>
+    <button type="button" class="st-btn" id="st-btn-source" data-act="source" title="启用 / 退出源代码模式 (Ctrl+/)" aria-label="切换源代码模式"><svg class="ic" viewBox="0 0 24 24"><use href="#i-source"/></svg></button>
+    <button type="button" class="st-btn" id="st-btn-focus" data-act="toggleFocus" title="专注模式 (F8)" aria-label="专注模式"><svg class="ic" viewBox="0 0 24 24"><use href="#i-focus"/></svg></button>
+    <button type="button" class="st-btn" id="st-btn-tw" data-act="toggleTypewriter" title="打字机模式 (F9)" aria-label="打字机模式"><svg class="ic" viewBox="0 0 24 24"><use href="#i-typewriter"/></svg></button>
+    <button type="button" class="st-btn st-txt-btn" id="st-btn-tb" data-act="toggleToolbar" title="显示 / 隐藏顶部工具栏">工具栏</button>
+    <span class="st-divider"></span>
     <span id="st-file" class="st-left">未命名.md</span>
     <span id="st-path" class="st-path muted"></span>
     <span class="tb-spacer"></span>
     <span id="st-mode" class="st-item">实时</span>
-    <span id="st-blocks" class="st-item">0 块</span>
-    <span id="st-chars" class="st-item">0 字符</span>
-    <span id="st-words" class="st-item">0 词</span>
-    <span id="st-read" class="st-item">0 分钟</span>
+    <span id="st-blocks" class="st-item st-subtle">0 块</span>
+    <span id="st-chars" class="st-item st-subtle">0 字符</span>
+    <button type="button" class="st-stats-trigger" id="st-stats-btn" data-act="toggleStats" title="查看详细字数与性能统计">
+      <span id="st-words" class="st-item">0 词</span>
+      <span class="st-dot">·</span>
+      <span id="st-read" class="st-item">0 分钟</span>
+    </button>
     <span id="st-scroll" class="st-item">0%</span>
   </footer>
+</div>
+
+<!-- Typora-style Right-click Context Menu -->
+<div id="ctx-menu" class="ctx-menu hidden" role="menu" aria-label="编辑菜单">
+  <div class="ctx-inline-row">
+    <button type="button" class="ctx-icon-btn" data-act="bold" title="加粗 (Ctrl+B)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-bold"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="italic" title="斜体 (Ctrl+I)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-italic"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="underline" title="下划线 (Ctrl+U)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-underline"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="strike" title="删除线"><svg class="ic" viewBox="0 0 24 24"><use href="#i-strike"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="code" title="行内代码"><svg class="ic" viewBox="0 0 24 24"><use href="#i-code"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="mark" title="高亮"><svg class="ic" viewBox="0 0 24 24"><use href="#i-mark"/></svg></button>
+    <button type="button" class="ctx-icon-btn" data-act="link" title="超链接 (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></button>
+  </div>
+  <div class="menu-divider"></div>
+  <button type="button" class="menu-item" data-act="ctxCut"><span>剪切</span><kbd>Ctrl X</kbd></button>
+  <button type="button" class="menu-item" data-act="ctxCopy"><span>复制</span><kbd>Ctrl C</kbd></button>
+  <button type="button" class="menu-item" data-act="copyMarkdown"><span>复制为 Markdown</span><kbd>Ctrl Shift C</kbd></button>
+  <button type="button" class="menu-item" data-act="ctxPaste"><span>粘贴</span><kbd>Ctrl V</kbd></button>
+  <button type="button" class="menu-item" data-act="pastePlain"><span>粘贴为纯文本</span><kbd>Ctrl Shift V</kbd></button>
+  <div class="menu-divider"></div>
+  <button type="button" class="menu-item" data-act="h1"><span class="menu-h">H1</span><span>一级标题</span><kbd>Ctrl 1</kbd></button>
+  <button type="button" class="menu-item" data-act="h2"><span class="menu-h">H2</span><span>二级标题</span><kbd>Ctrl 2</kbd></button>
+  <button type="button" class="menu-item" data-act="h3"><span class="menu-h">H3</span><span>三级标题</span><kbd>Ctrl 3</kbd></button>
+  <button type="button" class="menu-item" data-act="paragraph"><span>普通段落</span></button>
+  <div class="menu-divider"></div>
+  <button type="button" class="menu-item" data-act="tasklist"><span>任务列表</span></button>
+  <button type="button" class="menu-item" data-act="table"><span>插入表格</span><kbd>Ctrl T</kbd></button>
+  <button type="button" class="menu-item" data-act="codeblock"><span>插入代码块</span><kbd>Ctrl Shift K</kbd></button>
+  <button type="button" class="menu-item" data-act="mathblock"><span>插入数学公式块</span><kbd>Ctrl Shift M</kbd></button>
+  <button type="button" class="menu-item" data-act="insertLocalImage"><span>插入本地图片…</span></button>
 </div>
 
 <div id="modal" class="modal-layer hidden">

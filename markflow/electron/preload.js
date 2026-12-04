@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('markflow', {
   info: () => ipcRenderer.invoke('app:info'),
   openExternal: (u) => ipcRenderer.invoke('shell:open', u),
   typoraRaw: () => ipcRenderer.invoke('typora:raw'),
+  openFolder: (defaultPath) => ipcRenderer.invoke('folder:open', defaultPath),
+  listFolder: (dirPath) => ipcRenderer.invoke('folder:list', dirPath),
+  saveImage: (docPath, dataBase64, ext) => ipcRenderer.invoke('doc:saveImage', { docPath, dataBase64, ext }),
+  pickImage: (docPath) => ipcRenderer.invoke('doc:pickImage', docPath),
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (_) { return ''; } },
   onMenu: (cb) => { const h = (e, a) => cb(a); ipcRenderer.on('menu:action', h); return () => ipcRenderer.removeListener('menu:action', h); },
   onOpenPath: (cb) => { const h = (e, p) => cb(p); ipcRenderer.on('open-path', h); return () => ipcRenderer.removeListener('open-path', h); }

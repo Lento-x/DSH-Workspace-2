@@ -186,6 +186,92 @@ function registerHandlers(options) {
     })(base, '');
     return { base, files };
   });
+const MD_EXT_RE = /\.(md|markdown|mdown|mkd|mkdn|mdx|txt)$/i;
+const IGNORE_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'release', '.next', 'target', '__pycache__']);
+
+async function scanMarkdownDir(rootDir) {
+  const files = [];
+  const MAX_FILES = 600;
+  async function walk(dir, rel, depth) {
+    if (depth > 4 || files.length >= MAX_FILES) return;
+    let ents = [];
+    try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch (_) { return; }
+    ents.sort((a, b) => {
+      if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+    for (const e of ents) {
+      if (files.length >= MAX_FILES) break;
+      if (e.name.startsWith('.') && e.name !== '.github') continue;
+      const full = path.join(dir, e.name);
+      const relPath = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) {
+        if (!IGNORE_DIRS.has(e.name) && !/\.assets$/i.test(e.name)) await walk(full, relPath, depth + 1);
+      } else if (MD_EXT_RE.test(e.name)) {
+        let size = 0, mtime = 0;
+        try { const st = await fsp.stat(full); size = st.size; mtime = st.mtimeMs; } catch (_) {}
+        files.push({ name: e.name, path: full, rel: relPath, dir: rel || '', size, mtime });
+      }
+    }
+  }
+  await walk(rootDir, '', 0);
+  return { root: rootDir, name: path.basename(rootDir) || rootDir, files, truncated: files.length >= MAX_FILES };
+}
+
+  handle('folder:open', async (defaultPath) => {
+    const r = await dialog.showOpenDialog(win(), {
+      title: '打开文件夹', defaultPath, properties: ['openDirectory']
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return scanMarkdownDir(r.filePaths[0]);
+  });
+  handle('folder:list', async (dirPath) => {
+    if (!dirPath) return null;
+    const st = await fsp.stat(dirPath);
+    const root = st.isDirectory() ? dirPath : path.dirname(dirPath);
+    return scanMarkdownDir(root);
+  });
+  handle('doc:saveImage', async (a) => {
+    const ext = String((a && a.ext) || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'png';
+    const buf = Buffer.from(String((a && a.dataBase64) || ''), 'base64');
+    if (!buf.length) return { error: '空图片数据' };
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
+    const fileName = 'image-' + stamp + '.' + ext;
+    if (a && a.docPath) {
+      const docDir = path.dirname(a.docPath);
+      const baseName = path.basename(a.docPath).replace(/\.[^.]+$/, '') || 'assets';
+      const assetFolder = baseName + '.assets';
+      const targetDir = path.join(docDir, assetFolder);
+      await fsp.mkdir(targetDir, { recursive: true });
+      const targetPath = path.join(targetDir, fileName);
+      await fsp.writeFile(targetPath, buf);
+      return { src: encodeURI(assetFolder + '/' + fileName), path: targetPath };
+    }
+    const tmpDir = path.join(os.tmpdir(), 'markflow-assets');
+    await fsp.mkdir(tmpDir, { recursive: true });
+    const tmpPath = path.join(tmpDir, fileName);
+    await fsp.writeFile(tmpPath, buf);
+    const fileUrl = 'file:///' + encodeURI(tmpPath.replace(/\\/g, '/').replace(/^\/+/, ''));
+    return { src: fileUrl, path: tmpPath };
+  });
+  handle('doc:pickImage', async (docPath) => {
+    const defaultDir = docPath ? path.dirname(docPath) : undefined;
+    const r = await dialog.showOpenDialog(win(), {
+      title: '选择图片', defaultPath: defaultDir,
+      filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp'] }],
+      properties: ['openFile']
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const chosen = r.filePaths[0];
+    if (docPath) {
+      const rel = path.relative(path.dirname(docPath), chosen).replace(/\\/g, '/');
+      if (rel && !rel.startsWith('..') && !/^[a-zA-Z]:/.test(rel)) {
+        return { src: encodeURI(rel), path: chosen, name: path.basename(chosen) };
+      }
+    }
+    const fileUrl = 'file:///' + encodeURI(chosen.replace(/\\/g, '/').replace(/^\/+/, ''));
+    return { src: fileUrl, path: chosen, name: path.basename(chosen) };
+  });
   handle('shell:open', async (u) => { if (/^(https?:|mailto:)/i.test(u)) await shell.openExternal(u); return true; });
 }
 

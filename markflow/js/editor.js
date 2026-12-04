@@ -1,15 +1,26 @@
 /*!
- * MarkFlow - WYSIWYG block editor
- * Ordinary blocks stay rendered while they are edited. Source editing is kept
- * for code, math, raw HTML, front matter and the document-wide source mode.
- * Only a changed block is serialized back to Markdown when its edit commits.
+ * MarkFlow - Typora-grade WYSIWYG & Interactive Block Editor
+ * ---------------------------------------------------------------------------
+ * - Seamless in-place prose editing with zero layout shift and no focus box.
+ * - Live Markdown triggers (headings, lists, tasks, quotes, fences, math, hr,
+ *   tables, and inline **bold**, *em*, `code`, ~~del~~, ==mark==, $math$, links).
+ * - Natural Enter block splitting, Backspace/Delete cross-block merging,
+ *   interactive Table toolbar & Tab navigation, live-highlighted Code editor
+ *   with language selector, and live-preview Math / Mermaid editors.
+ * - Only edited blocks materialize raw Markdown, keeping 10MB+ files instant.
  */
 (function (global) {
   'use strict';
 
   var MF = global.MF || (global.MF = {});
   var RAW_TYPES = { code: 1, math: 1, frontmatter: 1, html: 1 };
-  var FORMAT_ACTION = /^(paragraph|bold|italic|underline|strike|code|link|mark|h[1-6]|list|olist|quote|table|codeblock|image|hr|mathblock)$/;
+  var FORMAT_ACTION = /^(paragraph|bold|italic|underline|strike|code|link|mark|h[1-6]|list|olist|tasklist|quote|table|codeblock|image|hr|mathblock)$/;
+  var CODE_LANGS = [
+    'javascript', 'typescript', 'python', 'rust', 'go', 'c', 'cpp', 'csharp', 'java',
+    'kotlin', 'swift', 'bash', 'shell', 'powershell', 'json', 'yaml', 'toml', 'html',
+    'css', 'scss', 'sql', 'markdown', 'xml', 'dockerfile', 'diff', 'lua', 'ruby',
+    'php', 'r', 'mermaid', 'plaintext'
+  ];
 
   function Editor(app) {
     this.app = app;
@@ -18,9 +29,14 @@
     this.rich = false;
     this.changed = false;
     this.dirtyBefore = false;
+    this.composing = false;
     this.downX = 0;
     this.downY = 0;
     this.dragged = false;
+    this.mouseSelecting = false;
+    this.suppressMarkers = false;
+    this._activeCell = null;
+    this._mermaidTimer = null;
     this.bind();
   }
 
@@ -30,48 +46,117 @@
 
     c.addEventListener('mousedown', function (e) {
       self.downX = e.clientX; self.downY = e.clientY; self.dragged = false;
+      self.mouseSelecting = e.button === 0; self.suppressMarkers = false;
+      if (e.target && e.target.closest && e.target.closest('.mf-table-tools')) {
+        e.preventDefault();
+      }
     });
     c.addEventListener('mousemove', function (e) {
       if (e.buttons && (Math.abs(e.clientX - self.downX) > 4 || Math.abs(e.clientY - self.downY) > 4)) self.dragged = true;
     });
     c.addEventListener('click', function (e) { self.onClick(e); });
     c.addEventListener('dblclick', function (e) {
+      var mathInline = e.target && e.target.closest ? e.target.closest('.mf-view .katex, .mf-view .mf-math-inline') : null;
+      if (mathInline && !e.target.closest('.mf-math-block')) {
+        e.preventDefault();
+        self.editInlineMath(mathInline);
+        return;
+      }
       if (self.app.settings.clickMode === 'double') {
         var i = self.blockIndexFrom(e.target);
         if (i >= 0) { e.preventDefault(); self.enter(i, { range: self.currentRange() }); }
       }
     });
-    c.addEventListener('input', function (e) {
-      if (e.target && e.target.classList.contains('mf-src')) {
-        self.autoGrow(e.target);
-        var i = self.blockIndexFrom(e.target);
-        if (i >= 0) { self.app.virt.invalidate(i); self.markChanged(); }
-      } else if (self.rich) {
-        var view = e.target && e.target.closest ? e.target.closest('.mf-view') : null;
-        if (view && self.blockIndexFrom(view) === self.editing) self.markChanged();
-      }
-    });
-    c.addEventListener('keydown', function (e) { self.onKey(e); });
-    c.addEventListener('focusin', function (e) {
-      if (e.target && e.target.classList.contains('mf-src')) {
-        var i = self.blockIndexFrom(e.target);
-        if (i >= 0 && i !== self.editing) self.enter(i);
-      }
-    });
-    c.addEventListener('focusout', function (e) {
-      if (e.target && e.target.classList.contains('mf-src')) {
-        setTimeout(function () {
-          if (self.editing >= 0 && !self.rich && document.activeElement !== e.target) self.commit(false);
-        }, 0);
-      } else if (e.target && e.target.classList && e.target.classList.contains('mf-view')) {
-        var view = e.target;
-        setTimeout(function () {
-          if (self.editing >= 0 && self.rich && document.activeElement !== view && !view.contains(document.activeElement)) self.commit(false);
-        }, 0);
+
+    // Clicking empty area below the last block in #scroller / #write
+    this.app.dom.scroller.addEventListener('click', function (e) {
+      if (self.dragged) return;
+      if (e.target === self.app.dom.scroller || e.target === c) {
+        self.clickPaperBottom(e);
       }
     });
 
-    document.addEventListener('selectionchange', function () { self.scheduleContext(); });
+    c.addEventListener('compositionstart', function () { self.composing = true; });
+    c.addEventListener('compositionend', function (e) {
+      self.composing = false;
+      if (self.rich) {
+        var view = e.target && e.target.closest ? e.target.closest('.mf-view') : null;
+        if (view && self.blockIndexFrom(view) === self.editing) {
+          self.handleLiveTriggers(view);
+          self.markChanged();
+          self.keepTypewriterScroll();
+        }
+      }
+    });
+
+    c.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t) return;
+      if (t.classList.contains('mf-src')) {
+        self.onRawSrcInput(t);
+      } else if (t.classList.contains('mf-code-area') || t.classList.contains('mf-lang-input')) {
+        self.onCodeWidgetInput(t);
+      } else if (t.classList.contains('mf-math-area')) {
+        self.onMathWidgetInput(t);
+      } else if (self.rich && !(t.classList && t.classList.contains('mf-task'))) {
+        var view = t.closest ? t.closest('.mf-view') : null;
+        if (view && self.blockIndexFrom(view) === self.editing) {
+          if (!self.composing) self.handleLiveTriggers(view);
+          if (self.editing >= 0 && self.rich) {
+            self.markChanged();
+            self.keepTypewriterScroll();
+          }
+        }
+      }
+    });
+
+    c.addEventListener('keydown', function (e) { self.onKey(e); });
+    c.addEventListener('paste', function (e) { self.onPaste(e); });
+
+    c.addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (t && (t.classList.contains('mf-src') || t.classList.contains('mf-code-area') || t.classList.contains('mf-math-area'))) {
+        var i = self.blockIndexFrom(t);
+        if (i >= 0 && i !== self.editing) self.enter(i);
+      }
+      if (t && t.closest) {
+        var cell = t.closest('td,th');
+        if (cell) self._activeCell = cell;
+      }
+    });
+
+    c.addEventListener('focusout', function (e) {
+      var closedIdx = self.editing;
+      var closedTarget = e.target;
+      var blockEl = closedIdx >= 0 ? self.app.virt.nodes.get(closedIdx) : null;
+      if (!blockEl || !closedTarget || !blockEl.contains(closedTarget)) return;
+      setTimeout(function () {
+        if (self.editing < 0 || self.editing !== closedIdx) return;
+        if (!closedTarget.isConnected) return;
+        var currentBlockEl = self.app.virt.nodes.get(self.editing);
+        var active = document.activeElement;
+        if (!currentBlockEl) return;
+        if (active && (currentBlockEl.contains(active) || (active.closest && active.closest('#toolbar,.dropdown,#ctx-menu,#findbar,#modal')))) return;
+        self.commit(false);
+      }, 0);
+    });
+
+    document.addEventListener('selectionchange', function () {
+      var sel = global.getSelection();
+      if (sel && sel.anchorNode) {
+        var el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+        var cell = el && el.closest ? el.closest('td,th') : null;
+        if (cell && c.contains(cell)) self._activeCell = cell;
+      }
+      self.scheduleContext();
+    });
+    document.addEventListener('mouseup', function (e) {
+      if (e.button !== 0 || !self.mouseSelecting) return;
+      self.mouseSelecting = false; self.suppressMarkers = false; self.scheduleContext();
+    });
+    global.addEventListener('blur', function () {
+      self.mouseSelecting = false; self.suppressMarkers = false; self.scheduleContext();
+    });
     this._marked = [];
     this._inlineMarkerGroups = [];
     this._inlineMarkerId = 1;
@@ -86,6 +171,67 @@
     }, true);
 
     global.addEventListener('resize', function () { self.app.virt.invalidateAll(); });
+    this.ensureLangDatalist();
+  };
+
+  Editor.prototype.ensureLangDatalist = function () {
+    if (document.getElementById('mf-lang-datalist')) return;
+    var dl = document.createElement('datalist');
+    dl.id = 'mf-lang-datalist';
+    for (var i = 0; i < CODE_LANGS.length; i++) {
+      var opt = document.createElement('option');
+      opt.value = CODE_LANGS[i];
+      dl.appendChild(opt);
+    }
+    document.body.appendChild(dl);
+  };
+
+  Editor.prototype.clickPaperBottom = function (e) {
+    var app = this.app;
+    if (!app.blocks.length || !app.dom.welcome.classList.contains('hidden')) return;
+    var lastIdx = app.blocks.length - 1;
+    while (lastIdx > 0 && app.blocks[lastIdx].type === 'blank') lastIdx--;
+    var b = app.blocks[lastIdx];
+    if (!b) return;
+    var lastEl = app.virt.nodes.get(lastIdx);
+    if (lastEl) {
+      var rect = lastEl.getBoundingClientRect();
+      if (e.clientY < rect.bottom + 8) return;
+    }
+    if (app.mode === 'source' || b.type === 'paragraph') {
+      this.enter(lastIdx, { atStart: false });
+      return;
+    }
+    // Last block is heading, code, table, math, hr, list, or quote -> append an empty paragraph below!
+    if (this.isEditing() && !this.commit(false)) return;
+    var newIdx = app.appendEmptyParagraphAfter(lastIdx);
+    if (newIdx >= 0) {
+      app.virt.scrollToIndex(newIdx, 'nearest');
+      this.enter(newIdx, { atStart: true });
+    }
+  };
+
+  Editor.prototype.keepTypewriterScroll = function () {
+    if (!this.app.settings.typewriter) return;
+    var sel = global.getSelection();
+    var rect = null;
+    if (sel && sel.rangeCount) {
+      var r = sel.getRangeAt(0);
+      var rects = r.getClientRects();
+      rect = rects.length ? rects[0] : r.getBoundingClientRect();
+    }
+    if (!rect || (!rect.top && !rect.bottom)) {
+      var active = document.activeElement;
+      if (active && this.app.content.contains(active)) rect = active.getBoundingClientRect();
+    }
+    if (!rect || (!rect.top && !rect.bottom)) return;
+    var scroller = this.app.dom.scroller;
+    var sRect = scroller.getBoundingClientRect();
+    var targetCenter = sRect.top + sRect.height * 0.45;
+    var delta = (rect.top + rect.height / 2) - targetCenter;
+    if (Math.abs(delta) > 18) {
+      scroller.scrollTop += delta;
+    }
   };
 
   Editor.prototype.blockIndexFrom = function (node) {
@@ -235,6 +381,7 @@
         else if (current.classList.contains('katex') || current.classList.contains('mf-math') || current.classList.contains('mf-math-inline')) { formats.mathblock = true; inline = true; }
         if (/^H[1-6]$/.test(tag)) formats[tag.toLowerCase()] = true;
         else if (tag === 'P') formats.paragraph = true;
+        else if (tag === 'LI' && current.classList.contains('mf-li-task')) formats.tasklist = true;
         else if (tag === 'UL') formats.list = true;
         else if (tag === 'OL') formats.olist = true;
         else if (tag === 'BLOCKQUOTE') formats.quote = true;
@@ -258,20 +405,36 @@
       if (left && left.nodeType === 1 && /^(STRONG|B|EM|I|U|DEL|S|STRIKE|MARK|CODE|A|SPAN|IMG)$/.test(left.tagName)) walk(left);
       if (right && right.nodeType === 1 && /^(STRONG|B|EM|I|U|DEL|S|STRIKE|MARK|CODE|A|SPAN|IMG)$/.test(right.tagName)) walk(right);
     }
-    this.updateInlineMarkers(view, marked);
+    function walkBoundarySibling(sibling) {
+      if (!sibling || sibling.nodeType !== 1) return;
+      if (sibling.classList.contains('mf-delimiter')) {
+        var owner2 = view.querySelector('[data-mf-inline-id="' + sibling.getAttribute('data-mf-for') + '"]');
+        if (owner2) walk(owner2);
+      } else if (/^(STRONG|B|EM|I|U|DEL|S|STRIKE|MARK|CODE|A|SPAN|IMG)$/.test(sibling.tagName)) walk(sibling);
+    }
+    if (node && node.nodeType === 3) {
+      if (sel.anchorOffset === 0) walkBoundarySibling(node.previousSibling);
+      if (sel.anchorOffset === node.nodeValue.length) walkBoundarySibling(node.nextSibling);
+    }
+    if (this.mouseSelecting && !sel.isCollapsed) this.suppressMarkers = true;
+    this.updateInlineMarkers(this.suppressMarkers ? null : view, marked);
     for (var i = 0; i < marked.length; i++) marked[i].classList.add('mf-inline-context');
     var contextIdx = this.blockIndexFrom(view);
     if (contextIdx >= 0) app.virt.invalidate(contextIdx);
     app.updateFormatButtons(formats);
+    if (app.updateFloatingBar) app.updateFloatingBar(sel, view, formats);
   };
 
+  /* ====================================================================== *
+   * Clicks, Footnote jumps, Task checkboxes, Table toolbar actions
+   * ====================================================================== */
   Editor.prototype.onClick = function (e) {
     var copy = e.target.closest('[data-copy]');
     if (copy) {
-      var wrap = copy.closest('.mf-code-wrap');
-      var code = wrap && wrap.querySelector('pre code');
+      var wrap = copy.closest('.mf-code-wrap,.mf-code-editor');
+      var code = wrap && (wrap.querySelector('.mf-code-area') || wrap.querySelector('pre code'));
       if (code) {
-        var txt = code.textContent;
+        var txt = code.value !== undefined ? code.value : code.textContent;
         var done = function () { copy.textContent = '已复制'; setTimeout(function () { copy.textContent = '复制'; }, 1200); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, done);
         else {
@@ -285,6 +448,23 @@
       return;
     }
 
+    var tblBtn = e.target.closest('[data-tbl-act]');
+    if (tblBtn) {
+      e.preventDefault(); e.stopPropagation();
+      this.handleTableAction(tblBtn.getAttribute('data-tbl-act'), tblBtn.closest('.mf-table-wrap'));
+      return;
+    }
+
+    var fnLink = e.target.closest('.mf-fnref a, a.mf-fn-back');
+    if (fnLink) {
+      var hash = fnLink.getAttribute('href') || '';
+      if (hash.charAt(0) === '#') {
+        e.preventDefault(); e.stopPropagation();
+        this.app.scrollToAnchor(hash.slice(1));
+        return;
+      }
+    }
+
     var task = e.target.closest('.mf-task');
     if (task) {
       var ti = this.blockIndexFrom(task);
@@ -293,14 +473,25 @@
       return;
     }
 
+    // Frontmatter <summary> toggle without immediately forcing raw textarea unless editing body
+    var summary = e.target.closest('.mf-frontmatter > summary');
+    if (summary && !e.detail || (summary && e.target === summary)) {
+      var fIdx = this.blockIndexFrom(summary);
+      if (fIdx >= 0 && fIdx !== this.editing) {
+        var self = this;
+        setTimeout(function () { if (fIdx >= 0) self.app.virt.invalidate(fIdx); }, 20);
+        return;
+      }
+    }
+
     var idx = this.blockIndexFrom(e.target);
     if (idx < 0) return;
     this.lastIndex = idx;
     if (this.dragged) return;
 
     var specialRange = null;
-    var math = e.target.closest('.katex,.mf-math');
-    if (math) {
+    var math = e.target.closest('.mf-view .katex, .mf-view .mf-math');
+    if (math && !e.target.closest('.mf-math-block')) {
       e.preventDefault();
       specialRange = document.createRange();
       specialRange.selectNodeContents(math);
@@ -319,9 +510,39 @@
     }
   };
 
+  Editor.prototype.editInlineMath = function (mathEl) {
+    var idx = this.blockIndexFrom(mathEl);
+    if (idx < 0) return;
+    if (idx !== this.editing) this.enter(idx);
+    var ann = mathEl.querySelector && mathEl.querySelector('annotation[encoding="application/x-tex"]');
+    var currentTex = mathEl.getAttribute('data-mf-tex') || (ann ? ann.textContent : mathEl.textContent) || '';
+    var nextTex = global.prompt('编辑行内 LaTeX 公式（无需输入 $）：', currentTex.trim());
+    if (nextTex === null) return;
+    var trimmed = nextTex.trim();
+    var view = this.activeView();
+    if (!trimmed) {
+      mathEl.remove();
+    } else if (global.katex && this.app.settings.math !== false) {
+      var temp = document.createElement('span');
+      temp.innerHTML = global.katex.renderToString(trimmed, { throwOnError: false, displayMode: false });
+      var rendered = temp.firstElementChild || temp;
+      rendered.contentEditable = 'false';
+      rendered.setAttribute('data-mf-tex', trimmed);
+      mathEl.replaceWith(rendered);
+    } else {
+      mathEl.textContent = trimmed;
+      mathEl.setAttribute('data-mf-tex', trimmed);
+    }
+    if (view) { this.markChanged(); view.focus({ preventScroll: true }); }
+  };
+
   Editor.prototype.toggleTask = function (idx, checkbox) {
     var app = this.app;
     var targetId = app.blocks[idx] ? app.blocks[idx].id : null;
+    var boxen = app.virt.nodes.get(idx);
+    var which = boxen ? Array.prototype.indexOf.call(boxen.querySelectorAll('.mf-task'), checkbox) : 0;
+    var checked = !!checkbox.checked;
+    if (which < 0) return;
     if (this.editing >= 0) {
       this.commit(false);
       if (targetId !== null) idx = app.indexOfId(targetId);
@@ -329,13 +550,11 @@
     var b = app.blocks[idx];
     if (!b) return;
     var raw = MF.blockRaw(app.li, b);
-    var boxen = app.virt.nodes.get(idx);
-    var which = boxen ? Array.prototype.indexOf.call(boxen.querySelectorAll('.mf-task'), checkbox) : 0;
     var seen = -1;
-    var out = raw.replace(/(\[[ xX]\])(?=[ \t]|$)/g, function (m, g1) {
+    var out = raw.replace(/(\[[ xX]\])(?=\s|$)/g, function (m) {
       seen++;
       if (seen !== which) return m;
-      return g1.charAt(1) === ' ' ? '[x]' : '[ ]';
+      return checked ? '[x]' : '[ ]';
     });
     if (out !== raw) app.applyEdit(idx, out);
   };
@@ -360,13 +579,28 @@
         if (cells.length) target = atStart ? cells[0] : cells[cells.length - 1];
       } else if (target.tagName === 'UL' || target.tagName === 'OL') {
         var items = target.querySelectorAll(':scope > li');
-        if (items.length) target = atStart ? items[0] : items[items.length - 1];
+        if (items.length) {
+          target = atStart ? items[0] : items[items.length - 1];
+          var innerP = target.querySelector(':scope > p');
+          if (innerP) target = innerP;
+        }
       } else if (target.tagName === 'BLOCKQUOTE' && target.children.length) {
         target = atStart ? target.firstElementChild : target.lastElementChild;
       }
     }
+    if (target.tagName === 'HR') {
+      var afterP = document.createElement('p');
+      afterP.className = 'mf-p';
+      view.appendChild(afterP);
+      target = afterP;
+    }
+    var insertBeforeNode = atStart ? target.firstChild : null;
+    if (atStart && insertBeforeNode && insertBeforeNode.nodeType === 1 &&
+        (insertBeforeNode.classList.contains('mf-quote-marker') || insertBeforeNode.classList.contains('mf-task') || insertBeforeNode.classList.contains('mf-fn-label'))) {
+      insertBeforeNode = insertBeforeNode.nextSibling;
+    }
     var marker = document.createTextNode('\u200b');
-    target.insertBefore(marker, atStart ? target.firstChild : null);
+    target.insertBefore(marker, insertBeforeNode);
     var range = document.createRange();
     range.setStart(marker, atStart ? 0 : 1);
     range.collapse(true);
@@ -390,6 +624,344 @@
     }
   };
 
+  /* ====================================================================== *
+   * Interactive Table Toolbar & Cell Operations
+   * ====================================================================== */
+  Editor.prototype.prepareTableTools = function (view) {
+    var wraps = view.querySelectorAll('.mf-table-wrap');
+    for (var i = 0; i < wraps.length; i++) {
+      var wrap = wraps[i];
+      if (wrap.querySelector(':scope > .mf-table-tools')) continue;
+      var bar = document.createElement('div');
+      bar.className = 'mf-table-tools';
+      bar.contentEditable = 'false';
+      var tbl = wrap.querySelector('table');
+      var dims = tbl ? (tbl.rows.length + ' × ' + (tbl.rows[0] ? tbl.rows[0].cells.length : 0)) : '';
+      bar.innerHTML =
+        '<span class="mf-tbl-dim">' + dims + '</span>' +
+        '<span class="mf-tbl-sep"></span>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="alignLeft" title="左对齐">居左</button>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="alignCenter" title="居中对齐">居中</button>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="alignRight" title="右对齐">居右</button>' +
+        '<span class="mf-tbl-sep"></span>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="rowAbove" title="在上方插入行">+上行</button>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="rowBelow" title="在下方插入行 (Ctrl+Enter)">+下行</button>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="colLeft" title="在左侧插入列">+左列</button>' +
+        '<button type="button" class="mf-tbl-btn" data-tbl-act="colRight" title="在右侧插入列">+右列</button>' +
+        '<span class="mf-tbl-sep"></span>' +
+        '<button type="button" class="mf-tbl-btn danger" data-tbl-act="rowDel" title="删除当前行">删行</button>' +
+        '<button type="button" class="mf-tbl-btn danger" data-tbl-act="colDel" title="删除当前列">删列</button>';
+      wrap.insertBefore(bar, wrap.firstChild);
+    }
+  };
+
+  Editor.prototype.removeTableTools = function (view) {
+    if (!view) return;
+    var bars = view.querySelectorAll('.mf-table-tools');
+    for (var i = 0; i < bars.length; i++) bars[i].remove();
+  };
+
+  Editor.prototype.focusCell = function (cell, atStart) {
+    if (!cell) return;
+    this._activeCell = cell;
+    var r = document.createRange();
+    if (!cell.childNodes.length) cell.appendChild(document.createTextNode('\u200b'));
+    r.selectNodeContents(cell);
+    r.collapse(!!atStart);
+    var s = global.getSelection();
+    s.removeAllRanges(); s.addRange(r);
+  };
+
+  Editor.prototype.handleTableAction = function (act, wrap) {
+    if (!wrap) return;
+    var tbl = wrap.querySelector('table');
+    if (!tbl || !tbl.rows.length) return;
+    var cell = this._activeCell && tbl.contains(this._activeCell) ? this._activeCell : tbl.rows[0].cells[0];
+    if (!cell) return;
+    var row = cell.parentElement;
+    var rIdx = row.rowIndex;
+    var cIdx = cell.cellIndex;
+    var colCount = tbl.rows[0].cells.length;
+    var tbody = tbl.tBodies[0] || tbl.appendChild(document.createElement('tbody'));
+
+    function makeCell(tag, align) {
+      var td = document.createElement(tag);
+      if (align) td.style.textAlign = align;
+      td.innerHTML = '';
+      return td;
+    }
+
+    if (act === 'alignLeft' || act === 'alignCenter' || act === 'alignRight') {
+      var align = act === 'alignLeft' ? 'left' : act === 'alignCenter' ? 'center' : 'right';
+      for (var r = 0; r < tbl.rows.length; r++) {
+        if (tbl.rows[r].cells[cIdx]) tbl.rows[r].cells[cIdx].style.textAlign = align;
+      }
+      this.focusCell(cell, false);
+    } else if (act === 'rowBelow' || act === 'rowAbove') {
+      var newTr = document.createElement('tr');
+      for (var c = 0; c < colCount; c++) {
+        var colAlign = tbl.rows[0].cells[c] ? tbl.rows[0].cells[c].style.textAlign : '';
+        newTr.appendChild(makeCell('td', colAlign));
+      }
+      if (rIdx === 0 && act === 'rowAbove') {
+        tbody.insertBefore(newTr, tbody.firstChild);
+      } else if (rIdx === 0 && act === 'rowBelow') {
+        tbody.insertBefore(newTr, tbody.firstChild);
+      } else if (act === 'rowAbove') {
+        row.parentNode.insertBefore(newTr, row);
+      } else {
+        row.parentNode.insertBefore(newTr, row.nextSibling);
+      }
+      this.focusCell(newTr.cells[Math.min(cIdx, newTr.cells.length - 1)], true);
+    } else if (act === 'rowDel') {
+      if (rIdx === 0) {
+        if (tbody.rows.length > 0) {
+          var promote = tbody.rows[0];
+          for (var p = 0; p < colCount; p++) {
+            tbl.rows[0].cells[p].innerHTML = promote.cells[p] ? promote.cells[p].innerHTML : '';
+          }
+          promote.remove();
+          this.focusCell(tbl.rows[0].cells[cIdx], false);
+        } else return;
+      } else {
+        var nextFocusRow = row.nextElementSibling || row.previousElementSibling || tbl.rows[0];
+        row.remove();
+        if (!tbody.rows.length) {
+          var blankTr = document.createElement('tr');
+          for (var b = 0; b < colCount; b++) blankTr.appendChild(makeCell('td', tbl.rows[0].cells[b].style.textAlign));
+          tbody.appendChild(blankTr);
+          nextFocusRow = blankTr;
+        }
+        this.focusCell(nextFocusRow.cells[Math.min(cIdx, nextFocusRow.cells.length - 1)], false);
+      }
+    } else if (act === 'colLeft' || act === 'colRight') {
+      var insertPos = act === 'colLeft' ? cIdx : cIdx + 1;
+      for (var rr = 0; rr < tbl.rows.length; rr++) {
+        var tr = tbl.rows[rr];
+        var tag = rr === 0 ? 'th' : 'td';
+        var nc = makeCell(tag, '');
+        if (rr === 0) nc.textContent = '新列';
+        tr.insertBefore(nc, tr.cells[insertPos] || null);
+      }
+      this.focusCell(tbl.rows[rIdx].cells[insertPos], false);
+    } else if (act === 'colDel') {
+      if (colCount <= 1) {
+        var bIdx = this.editing;
+        this.commit(false);
+        this.app.applyEdit(bIdx, '');
+        return;
+      }
+      for (var rd = 0; rd < tbl.rows.length; rd++) {
+        if (tbl.rows[rd].cells[cIdx]) tbl.rows[rd].cells[cIdx].remove();
+      }
+      var targetCol = Math.max(0, Math.min(cIdx, tbl.rows[rIdx].cells.length - 1));
+      this.focusCell(tbl.rows[rIdx].cells[targetCol], false);
+    }
+
+    var dimEl = wrap.querySelector('.mf-tbl-dim');
+    if (dimEl) dimEl.textContent = tbl.rows.length + ' × ' + (tbl.rows[0] ? tbl.rows[0].cells.length : 0);
+    this.markChanged();
+  };
+
+  /* ====================================================================== *
+   * Code Block & Math / Mermaid Interactive Widgets (Typora-style)
+   * ====================================================================== */
+  function parseCodeRaw(raw) {
+    var cleanRaw = raw.replace(/\n$/, '');
+    var lines = cleanRaw.split('\n');
+    var first = lines[0] || '';
+    var m = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/.exec(first);
+    if (!m) {
+      return { fenced: false, indent: '', fence: '```', info: '', body: lines.map(function (l) { return MF.dedent(l, 4); }).join('\n') };
+    }
+    var fence = m[2];
+    var closeRe = new RegExp('^ {0,3}' + (fence.charAt(0) === '~' ? '~' : '`') + '{' + fence.length + ',}[ \\t]*$');
+    var end = lines.length;
+    if (end > 1 && closeRe.test(lines[end - 1])) end--;
+    return {
+      fenced: true,
+      indent: m[1],
+      fence: fence,
+      info: m[3].trim(),
+      body: lines.slice(1, end).join('\n')
+    };
+  }
+
+  function buildCodeRaw(parsed, body, info) {
+    var lang = (info || '').trim();
+    var content = String(body || '');
+    var runs = content.match(/`+/g) || [];
+    var maxTicks = 2;
+    for (var i = 0; i < runs.length; i++) if (runs[i].length > maxTicks) maxTicks = runs[i].length;
+    var fence = parsed && parsed.fence && parsed.fence.charAt(0) === '~' ? parsed.fence : new Array(maxTicks + 2).join('`');
+    return (parsed && parsed.indent || '') + fence + (lang ? lang : '') + '\n' + content + '\n' + (parsed && parsed.indent || '') + fence;
+  }
+
+  Editor.prototype.mountCodeWidget = function (el, b, raw, opts) {
+    var parsed = parseCodeRaw(raw);
+    var isMermaid = (parsed.info.split(/\s+/)[0] || '').toLowerCase() === 'mermaid' || b.lang === 'mermaid';
+    el.classList.toggle('mf-mermaid-editing', isMermaid);
+    el.classList.add('mf-code-widget-editing');
+
+    var box = el.querySelector('.mf-code-editor');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'mf-code-editor';
+      box.innerHTML =
+        '<div class="mf-code-ed-bar">' +
+          '<span class="mf-code-ed-badge">代码块</span>' +
+          '<div class="mf-code-ed-actions">' +
+            '<input type="text" class="mf-lang-input" list="mf-lang-datalist" placeholder="选择语言…" spellcheck="false" aria-label="代码语言">' +
+            '<button type="button" class="mf-copy" data-copy="1">复制</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mf-code-ed-stage">' +
+          '<div class="mf-code-gutter" aria-hidden="true"></div>' +
+          '<div class="mf-code-canvas">' +
+            '<pre class="mf-code-mirror cm-s-inner" aria-hidden="true"><code></code></pre>' +
+            '<textarea class="mf-code-area" spellcheck="false" wrap="soft" aria-label="代码内容"></textarea>' +
+          '</div>' +
+        '</div>';
+      el.appendChild(box);
+    }
+    box._parsed = parsed;
+    var langInput = box.querySelector('.mf-lang-input');
+    var area = box.querySelector('.mf-code-area');
+    langInput.value = parsed.info;
+    area.value = parsed.body;
+    this.refreshCodeMirror(box);
+    if (opts && opts.focus !== false) {
+      try { area.focus({ preventScroll: true }); } catch (e) { area.focus(); }
+      var c = opts && opts.atStart ? 0 : area.value.length;
+      try { area.setSelectionRange(c, c); } catch (e2) {}
+    }
+  };
+
+  Editor.prototype.refreshCodeMirror = function (box) {
+    var area = box.querySelector('.mf-code-area');
+    var lang = (box.querySelector('.mf-lang-input').value || '').trim().split(/\s+/)[0].toLowerCase();
+    var mirror = box.querySelector('.mf-code-mirror code');
+    var gutter = box.querySelector('.mf-code-gutter');
+    var val = area.value;
+    // Trailing newline ensures mirror matches textarea height when ending with \n
+    mirror.innerHTML = MF.highlight(val, lang) + (/\n$/.test(val) || !val ? '\n' : '');
+    var lineCount = Math.max(1, val.split('\n').length);
+    var nums = [];
+    for (var i = 1; i <= Math.min(lineCount, 5000); i++) nums.push(i);
+    gutter.textContent = nums.join('\n');
+    area.style.height = 'auto';
+    var h = Math.max(44, area.scrollHeight);
+    area.style.height = h + 'px';
+  };
+
+  Editor.prototype.onCodeWidgetInput = function (target) {
+    var el = target.closest('.mf-block');
+    if (!el) return;
+    var box = el.querySelector('.mf-code-editor');
+    var ta = el.querySelector('.mf-src');
+    if (!box || !ta) return;
+    var area = box.querySelector('.mf-code-area');
+    var langInput = box.querySelector('.mf-lang-input');
+    this.refreshCodeMirror(box);
+    ta.value = buildCodeRaw(box._parsed, area.value, langInput.value);
+    var lang = (langInput.value || '').trim().split(/\s+/)[0].toLowerCase();
+    var isMermaid = lang === 'mermaid';
+    el.classList.toggle('mf-mermaid-editing', isMermaid);
+    if (isMermaid) {
+      var self = this;
+      var idx = this.editing;
+      clearTimeout(this._mermaidTimer);
+      this._mermaidTimer = setTimeout(function () {
+        if (self.editing !== idx) return;
+        var view = el.querySelector('.mf-view');
+        if (view && global.mermaid) {
+          if (!view.querySelector('.mf-mermaid')) view.innerHTML = '<div class="mf-mermaid" lang="mermaid"></div>';
+          var mBox = view.querySelector('.mf-mermaid');
+          var rid = 'mmd-live-' + (++self.app._mermaidSeq);
+          Promise.resolve().then(function () { return global.mermaid.render(rid, area.value); }).then(function (r) {
+            if (self.editing !== idx) return;
+            mBox.innerHTML = r.svg;
+            self.app.virt.invalidate(idx);
+          }).catch(function () {});
+        }
+      }, 220);
+    }
+    this.markChanged();
+  };
+
+  Editor.prototype.mountMathWidget = function (el, _b, raw, opts) {
+    el.classList.add('mf-math-widget-editing');
+    var body = raw.replace(/\n$/, '').replace(/^\s*\$\$\n?/, '').replace(/\n?\$\$\s*$/, '');
+    var box = el.querySelector('.mf-math-editor');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'mf-math-editor';
+      box.innerHTML =
+        '<div class="mf-math-ed-head"><span>$$ 数学公式块 (LaTeX)</span><span class="mf-math-ed-hint">Ctrl+Enter 完成 · Esc 取消</span></div>' +
+        '<textarea class="mf-math-area" spellcheck="false" wrap="soft" placeholder="输入 LaTeX 公式，如 \\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}"></textarea>';
+      el.insertBefore(box, el.firstChild);
+    }
+    var area = box.querySelector('.mf-math-area');
+    area.value = body;
+    this.autoGrow(area);
+    this.refreshMathPreview(el, body);
+    if (opts && opts.focus !== false) {
+      try { area.focus({ preventScroll: true }); } catch (e) { area.focus(); }
+      var c = opts && opts.atStart ? 0 : area.value.length;
+      try { area.setSelectionRange(c, c); } catch (e2) {}
+    }
+  };
+
+  Editor.prototype.refreshMathPreview = function (el, tex) {
+    var view = el.querySelector('.mf-view');
+    if (!view) return;
+    var trimmed = String(tex || '').trim();
+    if (global.katex && this.app.settings.math !== false) {
+      try {
+        view.innerHTML = '<div class="mf-math-block" data-mf-tex="' + MF.escapeHtml(trimmed) + '">' +
+          global.katex.renderToString(trimmed || '\\;', { throwOnError: false, displayMode: true }) + '</div>';
+        return;
+      } catch (e) {}
+    }
+    view.innerHTML = '<div class="mf-math-block mf-math-raw">' + MF.escapeHtml(trimmed) + '</div>';
+  };
+
+  Editor.prototype.onMathWidgetInput = function (area) {
+    var el = area.closest('.mf-block');
+    if (!el) return;
+    this.autoGrow(area);
+    var ta = el.querySelector('.mf-src');
+    if (ta) ta.value = '$$\n' + area.value + '\n$$';
+    this.refreshMathPreview(el, area.value);
+    this.markChanged();
+  };
+
+  Editor.prototype.onRawSrcInput = function (ta) {
+    this.autoGrow(ta);
+    var el = ta.closest('.mf-block');
+    if (el) {
+      var codeBox = el.querySelector('.mf-code-editor');
+      if (codeBox) {
+        var parsed = parseCodeRaw(ta.value);
+        codeBox._parsed = parsed;
+        codeBox.querySelector('.mf-lang-input').value = parsed.info;
+        codeBox.querySelector('.mf-code-area').value = parsed.body;
+        this.refreshCodeMirror(codeBox);
+      }
+      var mathBox = el.querySelector('.mf-math-editor');
+      if (mathBox) {
+        var mBody = ta.value.replace(/^\s*\$\$\n?/, '').replace(/\n?\$\$\s*$/, '');
+        mathBox.querySelector('.mf-math-area').value = mBody;
+        this.refreshMathPreview(el, mBody);
+      }
+    }
+    var i = this.blockIndexFrom(ta);
+    if (i >= 0) { this.app.virt.invalidate(i); this.markChanged(); }
+  };
+
+  /* ====================================================================== *
+   * Enter & Commit Block Lifecycle
+   * ====================================================================== */
   Editor.prototype.enter = function (idx, opts) {
     opts = opts || {};
     if (idx === this.editing) {
@@ -421,13 +993,18 @@
       el.classList.add('mf-editing', 'mf-rich-editing');
       view.contentEditable = 'true';
       view.spellcheck = false;
-      var fixed = view.querySelectorAll('.katex, .mf-math-block, .mf-fnref');
+      var fixed = view.querySelectorAll('.katex, .mf-math-block, .mf-fnref, .mf-fn-label, .mf-fn-back');
       for (var i = 0; i < fixed.length; i++) fixed[i].contentEditable = 'false';
       this.prepareQuoteMarkers(view);
+      if (view.querySelector('table')) this.prepareTableTools(view);
       if (opts.focus !== false) {
         try { view.focus({ preventScroll: true }); } catch (e) { view.focus(); }
       }
-      if (!this.restoreRange(view, range)) this.placeCaret(view, !!opts.atStart);
+      if (opts.caretOffset != null) {
+        this.placeCaretAtTextOffset(view, opts.caretOffset);
+      } else if (!this.restoreRange(view, range)) {
+        this.placeCaret(view, !!opts.atStart);
+      }
     } else {
       var raw = MF.blockRaw(app.li, b);
       var ta = el.querySelector('.mf-src');
@@ -441,12 +1018,19 @@
       ta.value = raw.replace(/\n$/, '');
       ta.dataset.hadNl = /\n$/.test(raw) ? '1' : '';
       el.classList.add('mf-editing', 'mf-raw-editing');
-      this.autoGrow(ta);
-      try {
-        if (opts.focus !== false) ta.focus({ preventScroll: true });
-        var caret = opts.atStart ? 0 : ta.value.length;
-        ta.setSelectionRange(caret, caret);
-      } catch (e2) { if (opts.focus !== false) ta.focus(); }
+
+      if (app.mode !== 'source' && b.type === 'code') {
+        this.mountCodeWidget(el, b, raw, opts);
+      } else if (app.mode !== 'source' && b.type === 'math') {
+        this.mountMathWidget(el, b, raw, opts);
+      } else {
+        this.autoGrow(ta);
+        try {
+          if (opts.focus !== false) ta.focus({ preventScroll: true });
+          var caret = opts.atStart ? 0 : ta.value.length;
+          ta.setSelectionRange(caret, caret);
+        } catch (e2) { if (opts.focus !== false) ta.focus(); }
+      }
     }
     app.virt.invalidate(idx);
     app.updateChrome();
@@ -455,7 +1039,7 @@
 
   Editor.prototype.autoGrow = function (ta) {
     ta.style.height = 'auto';
-    ta.style.height = (ta.scrollHeight + 2) + 'px';
+    ta.style.height = Math.max(36, ta.scrollHeight + 2) + 'px';
   };
 
   Editor.prototype.markChanged = function () {
@@ -468,6 +1052,15 @@
     }
     this.app.virt.invalidate(this.editing);
     this.scheduleContext();
+  };
+
+  Editor.prototype.cleanupWidgets = function (el) {
+    if (!el) return;
+    el.classList.remove('mf-editing', 'mf-rich-editing', 'mf-raw-editing', 'mf-code-widget-editing', 'mf-math-widget-editing', 'mf-mermaid-editing');
+    var codeEd = el.querySelector('.mf-code-editor');
+    if (codeEd) codeEd.remove();
+    var mathEd = el.querySelector('.mf-math-editor');
+    if (mathEd) mathEd.remove();
   };
 
   Editor.prototype.commit = function (cancel) {
@@ -486,7 +1079,8 @@
     if (wasRich && wasChanged && !cancel) {
       try {
         this.syncMarkerState();
-        var opts = Object.assign(app.renderOpts(), { hadNewline: /\n$/.test(oldRaw) });
+        var hadNl = !!b.hadNl || /\n$/.test(oldRaw) || (idx + 1 < app.blocks.length);
+        var opts = Object.assign(app.renderOpts(), { hadNewline: hadNl });
         newRaw = MF.viewToMarkdown(view, opts);
       } catch (e) {
         app.toast('暂时无法回写此区块，请继续编辑或使用源码模式。');
@@ -498,21 +1092,30 @@
     this.rich = false;
     this.changed = false;
     this.scheduleContext();
-    el.classList.remove('mf-editing', 'mf-rich-editing', 'mf-raw-editing');
+    this.cleanupWidgets(el);
 
     if (wasRich) {
       if (!view) return true;
+      this.removeTableTools(view);
       view.contentEditable = 'false';
       if (cancel) {
-        view.innerHTML = MF.renderBlock(app.li, b, app.renderOpts(), 0);
+        view.innerHTML = b.empty ? '<p class="mf-p"><br></p>' : MF.renderBlock(app.li, b, app.renderOpts(), 0);
         app.dirty = this.dirtyBefore;
         app.updateTitle();
       } else if (wasChanged && newRaw !== oldRaw) {
+        if (b.empty && newRaw === '\n') {
+          view.innerHTML = '<p class="mf-p"><br></p>';
+          app.dirty = this.dirtyBefore;
+          app.updateTitle();
+          app.virt.invalidate(idx);
+          return true;
+        }
+        b.empty = false;
         app.applyEdit(idx, newRaw);
         return true;
       } else {
         app.dirty = wasChanged ? this.dirtyBefore : app.dirty;
-        view.innerHTML = MF.renderBlock(app.li, b, app.renderOpts(), 0);
+        view.innerHTML = b.empty ? '<p class="mf-p"><br></p>' : MF.renderBlock(app.li, b, app.renderOpts(), 0);
         app.updateTitle();
       }
       app.virt.invalidate(idx);
@@ -521,11 +1124,25 @@
 
     var ta = el.querySelector('.mf-src');
     if (!ta) { app.virt.invalidate(idx); return true; }
-    if (cancel) { ta.value = oldRaw.replace(/\n$/, ''); app.dirty = this.dirtyBefore; app.updateTitle(); app.virt.invalidate(idx); return true; }
-    newRaw = ta.value + (ta.dataset.hadNl === '1' ? '\n' : '');
+    if (cancel) {
+      ta.value = oldRaw.replace(/\n$/, '');
+      var cancelView = el.querySelector('.mf-view');
+      if (cancelView) {
+        cancelView.innerHTML = MF.renderBlock(app.li, b, app.renderOpts(), 0);
+        if (b.type === 'code' && b.lang === 'mermaid') app.renderMermaid(el, b, idx);
+      }
+      app.dirty = this.dirtyBefore;
+      app.updateTitle();
+      app.virt.invalidate(idx);
+      return true;
+    }
+    newRaw = ta.value + (ta.dataset.hadNl === '1' || (!oldRaw && ta.value) ? '\n' : '');
     if (newRaw === oldRaw) {
       var rawView = el.querySelector('.mf-view');
-      if (rawView) rawView.innerHTML = MF.renderBlock(app.li, b, app.renderOpts(), 0);
+      if (rawView) {
+        rawView.innerHTML = MF.renderBlock(app.li, b, app.renderOpts(), 0);
+        if (b.type === 'code' && b.lang === 'mermaid') app.renderMermaid(el, b, idx);
+      }
       app.dirty = this.dirtyBefore; app.updateTitle();
       app.virt.invalidate(idx);
       return true;
@@ -534,6 +1151,430 @@
     return true;
   };
 
+  /* ====================================================================== *
+   * Live Markdown Input Triggers (Typora Instant Rendering)
+   * ====================================================================== */
+  Editor.prototype.handleLiveTriggers = function (view) {
+    var sel = global.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    var node = sel.anchorNode;
+    var offset = sel.anchorOffset;
+    if (!node || !view.contains(node)) return false;
+    var parentEl = node.nodeType === 1 ? node : node.parentElement;
+    if (!parentEl || parentEl.closest('.mf-delimiter, .mf-quote-marker, code, pre, .katex, .mf-table-tools')) return false;
+
+    // 1. Block-level space triggers at start of <p>, <h1-h6>, or <li>
+    if (node.nodeType === 3) {
+      var blockHost = parentEl.closest('p,h1,h2,h3,h4,h5,h6,li');
+      if (blockHost && view.contains(blockHost) && this.isFirstEditableTextNode(blockHost, node)) {
+        var rawLead = node.nodeValue.slice(0, offset).replace(/\u200b/g, '');
+        if (this.tryBlockPrefixTrigger(view, blockHost, node, offset, rawLead)) return true;
+      }
+      // 2. Inline delimiter triggers right before caret
+      if (this.tryInlineTrigger(view, node, offset)) return true;
+    }
+    return false;
+  };
+
+  Editor.prototype.isFirstEditableTextNode = function (host, targetNode) {
+    var cur = host.firstChild;
+    while (cur) {
+      if (cur === targetNode) return true;
+      if (cur.nodeType === 3 && cur.nodeValue.replace(/\u200b/g, '').length > 0) return false;
+      if (cur.nodeType === 1 && !cur.classList.contains('mf-quote-marker') && !cur.classList.contains('mf-task') && !cur.classList.contains('mf-delimiter')) {
+        if (cur.contains(targetNode)) return this.isFirstEditableTextNode(cur, targetNode);
+        return false;
+      }
+      cur = cur.nextSibling;
+    }
+    return false;
+  };
+
+  Editor.prototype.tryBlockPrefixTrigger = function (view, host, textNode, offset, lead) {
+    var tag = host.tagName;
+
+    // Inside <li>: typing "[ ] " or "[x] " turns bullet item into a task item!
+    if (tag === 'LI' && !host.classList.contains('mf-li-task') && this.app.settings.tasks !== false) {
+      var taskInLi = /^\[([ xX])\][ \u00a0]$/.exec(lead);
+      if (taskInLi) {
+        textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+        host.classList.add('mf-li-task');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'mf-task';
+        cb.setAttribute('data-task', '1');
+        cb.checked = taskInLi[1].toLowerCase() === 'x';
+        host.insertBefore(cb, host.firstChild);
+        var r0 = document.createRange();
+        r0.setStart(textNode, 0); r0.collapse(true);
+        var s0 = global.getSelection(); s0.removeAllRanges(); s0.addRange(r0);
+        this.normalizeRichView(view);
+        return true;
+      }
+      return false;
+    }
+
+    if (!/^(P|H[1-6])$/.test(tag) || host.closest('blockquote,li,td,th')) return false;
+
+    // Heading: "# " .. "###### "
+    var hm = /^(#{1,6})[ \u00a0]$/.exec(lead);
+    if (hm) {
+      var lvl = hm[1].length;
+      textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+      var hEl = document.createElement('h' + lvl);
+      hEl.className = 'mf-h mf-h' + lvl;
+      while (host.firstChild) hEl.appendChild(host.firstChild);
+      host.replaceWith(hEl);
+      var rh = document.createRange();
+      rh.setStart(textNode, 0); rh.collapse(true);
+      var sh = global.getSelection(); sh.removeAllRanges(); sh.addRange(rh);
+      return true;
+    }
+
+    if (tag !== 'P') return false;
+
+    // Task list directly from paragraph: "- [ ] " or "- [x] "
+    if (this.app.settings.tasks !== false) {
+      var tm = /^[-*+][ \u00a0]\[([ xX])\][ \u00a0]$/.exec(lead);
+      if (tm) {
+        textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+        var ulT = document.createElement('ul'); ulT.className = 'mf-list mf-tight';
+        var liT = document.createElement('li'); liT.className = 'mf-li mf-li-task';
+        var box = document.createElement('input'); box.type = 'checkbox'; box.className = 'mf-task'; box.setAttribute('data-task', '1');
+        box.checked = tm[1].toLowerCase() === 'x';
+        var innerP = document.createElement('p'); innerP.className = 'mf-p';
+        while (host.firstChild) innerP.appendChild(host.firstChild);
+        liT.appendChild(box); liT.appendChild(innerP); ulT.appendChild(liT);
+        host.replaceWith(ulT);
+        var rt = document.createRange(); rt.setStart(textNode, 0); rt.collapse(true);
+        var st = global.getSelection(); st.removeAllRanges(); st.addRange(rt);
+        return true;
+      }
+    }
+
+    // Bullet list: "- " / "* " / "+ "
+    if (/^[-*+][ \u00a0]$/.test(lead)) {
+      textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+      var ul = document.createElement('ul'); ul.className = 'mf-list mf-tight';
+      var li = document.createElement('li'); li.className = 'mf-li';
+      while (host.firstChild) li.appendChild(host.firstChild);
+      ul.appendChild(li);
+      host.replaceWith(ul);
+      var rl = document.createRange(); rl.setStart(textNode, 0); rl.collapse(true);
+      var sl = global.getSelection(); sl.removeAllRanges(); sl.addRange(rl);
+      return true;
+    }
+
+    // Ordered list: "1. " / "2) "
+    var om = /^(\d{1,9})[.)][ \u00a0]$/.exec(lead);
+    if (om) {
+      textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+      var ol = document.createElement('ol'); ol.className = 'mf-list mf-tight';
+      var startN = parseInt(om[1], 10);
+      if (startN !== 1) ol.setAttribute('start', String(startN));
+      var oli = document.createElement('li'); oli.className = 'mf-li';
+      while (host.firstChild) oli.appendChild(host.firstChild);
+      ol.appendChild(oli);
+      host.replaceWith(ol);
+      var ro = document.createRange(); ro.setStart(textNode, 0); ro.collapse(true);
+      var so = global.getSelection(); so.removeAllRanges(); so.addRange(ro);
+      return true;
+    }
+
+    // Blockquote: "> "
+    if (/^>[ \u00a0]$/.test(lead)) {
+      textNode.nodeValue = textNode.nodeValue.slice(offset) || '\u200b';
+      var bq = document.createElement('blockquote'); bq.className = 'mf-quote';
+      var qp = document.createElement('p'); qp.className = 'mf-p';
+      while (host.firstChild) qp.appendChild(host.firstChild);
+      bq.appendChild(qp);
+      host.replaceWith(bq);
+      this.prepareQuoteMarkers(view);
+      var rq = document.createRange(); rq.setStart(textNode, 0); rq.collapse(true);
+      var sq = global.getSelection(); sq.removeAllRanges(); sq.addRange(rq);
+      return true;
+    }
+
+    return false;
+  };
+
+  Editor.prototype.tryInlineTrigger = function (view, node, offset) {
+    var full = node.nodeValue;
+    var sub = full.slice(0, offset);
+    if (!/[*_~=`$)\]]/.test(sub)) return false;
+
+    var s = this.app.settings;
+    var patterns = [
+      ['img', /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/],
+      ['link', /(?<!!)\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/],
+      ['code', /(?<!`)`([^`\n\u200b]+)`(?!`)/],
+      s.math !== false ? ['math', /(?<![\\$])\$(?!\s)([^$\n\u200b]+?\S)\$(?!\$)/] : null,
+      ['boldItalic', /(\*\*\*|___)(?=\S)([^*\n\u200b]+?\S)\1/],
+      ['bold', /(?<!\*)\*\*(?=\S)([^*\n\u200b]+?\S)\*\*(?!\*)/],
+      ['boldU', /(?<!\w)__(?=\S)([^_\n\u200b]+?\S)__(?!\w)/],
+      s.strike !== false ? ['strike', /(?<!~)~~(?=\S)([^~\n\u200b]+?\S)~~(?!~)/] : null,
+      s.mark !== false ? ['mark', /(?<!=)==(?=\S)([^=\n\u200b]+?\S)==(?!=)/] : null,
+      ['italic', /(?<!\*)\*(?=\S)([^*\n\u200b]+?\S)\*(?!\*)/]
+    ];
+
+    var match = null, kind = null;
+    for (var p = 0; p < patterns.length; p++) {
+      if (!patterns[p]) continue;
+      var m = patterns[p][1].exec(sub);
+      if (m && (m.index === 0 || sub.charAt(m.index - 1) !== '\\')) {
+        if (!match || m.index < match.index) {
+          match = m;
+          kind = patterns[p][0];
+        }
+      }
+    }
+    if (!match) return false;
+
+    var startIdx = match.index;
+    var endIdx = startIdx + match[0].length;
+    var prefixText = full.slice(0, startIdx);
+    var midAfter = full.slice(endIdx, offset);
+    var suffixText = full.slice(offset);
+    var el = null;
+
+    if (kind === 'img') {
+      el = document.createElement('img');
+      el.className = 'mf-img';
+      el.src = MF.inline.resolveUrl(match[2], this.app.renderOpts());
+      el.alt = match[1] || '';
+      if (match[3]) el.title = match[3];
+    } else if (kind === 'link') {
+      el = document.createElement('a');
+      el.className = 'mf-link';
+      el.textContent = match[1];
+      this.setLinkUrl(el, match[2]);
+      if (match[3]) el.title = match[3];
+    } else if (kind === 'code') {
+      el = document.createElement('code');
+      el.className = 'mf-code';
+      el.textContent = match[1];
+    } else if (kind === 'math') {
+      if (global.katex) {
+        var wrap = document.createElement('span');
+        wrap.innerHTML = global.katex.renderToString(match[1], { throwOnError: false, displayMode: false });
+        el = wrap.firstElementChild || wrap;
+      } else {
+        el = document.createElement('span');
+        el.className = 'mf-math mf-math-inline';
+        el.textContent = match[1];
+      }
+      el.contentEditable = 'false';
+      el.setAttribute('data-mf-tex', match[1]);
+    } else if (kind === 'boldItalic') {
+      el = document.createElement('strong');
+      var innerEm = document.createElement('em');
+      innerEm.textContent = match[2];
+      el.appendChild(innerEm);
+    } else if (kind === 'bold' || kind === 'boldU') {
+      el = document.createElement('strong');
+      el.textContent = match[1];
+      if (kind === 'boldU') { el.setAttribute('data-mf-open', '__'); el.setAttribute('data-mf-close', '__'); }
+    } else if (kind === 'strike') {
+      el = document.createElement('del');
+      el.textContent = match[1];
+    } else if (kind === 'mark') {
+      el = document.createElement('mark');
+      el.textContent = match[1];
+    } else if (kind === 'italic') {
+      el = document.createElement('em');
+      el.textContent = match[1];
+    }
+
+    if (!el) return false;
+    var parent = node.parentNode;
+    if (prefixText) parent.insertBefore(document.createTextNode(prefixText), node);
+    parent.insertBefore(el, node);
+    var tailStr = midAfter + suffixText;
+    var afterNode = document.createTextNode(tailStr ? tailStr : '\u200b');
+    parent.replaceChild(afterNode, node);
+
+    var caretPos = tailStr ? midAfter.length : 1;
+    var r = document.createRange();
+    r.setStart(afterNode, caretPos);
+    r.collapse(true);
+    var sel = global.getSelection();
+    sel.removeAllRanges(); sel.addRange(r);
+    // Recursively convert any further inline constructs in midAfter!
+    if (midAfter && /[*_~=`$)\]]/.test(midAfter)) {
+      this.tryInlineTrigger(view, afterNode, caretPos);
+    }
+    return true;
+  };
+
+  /* ====================================================================== *
+   * Smart Paste (URL over selection, Images -> .assets/, Clean HTML/MD)
+   * ====================================================================== */
+  Editor.prototype.onPaste = function (e) {
+    if (this.editing < 0) return;
+    var cd = e.clipboardData;
+    if (!cd) return;
+
+    // 1. Clipboard image paste -> save to <doc>.assets/ (Typora convention)
+    var items = cd.items || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && /^image\//i.test(items[i].type)) {
+        var file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          this.pasteImageFile(file);
+          return;
+        }
+      }
+    }
+
+    if (!this.rich) return; // Let native textarea paste work in code/math/source mode
+
+    var plain = cd.getData('text/plain') || '';
+    var html = cd.getData('text/html') || '';
+    var view = this.activeView();
+    if (!view) return;
+    var sel = global.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    var range = sel.getRangeAt(0);
+
+    // 2. Pasting a URL while text is selected -> turn selection into [text](url)!
+    if (!range.collapsed && /^https?:\/\/\S+$/i.test(plain.trim())) {
+      e.preventDefault();
+      var url = plain.trim();
+      var a = this.insertInline(range, 'a', 'mf-link', false);
+      this.setLinkUrl(a, url);
+      this.markChanged();
+      return;
+    }
+
+    // 3. Multi-line Markdown block paste in a paragraph (fences, headings, tables, lists)
+    if (!html && /\n/.test(plain) && /(?:^|\n)(?:#{1,6} |\x60{3}|[-*+] |\d+\. |> |\|.+\|)/.test(plain)) {
+      e.preventDefault();
+      this.pasteMarkdownBlocks(plain);
+      return;
+    }
+
+    // 4. Sanitize rich HTML paste so external font/background styles never pollute prose
+    if (html) {
+      e.preventDefault();
+      var cleanFrag = this.cleanPastedHtml(html, plain);
+      if (cleanFrag) {
+        this.exec('insertHTML', cleanFrag);
+        this.normalizeRichView(view);
+        this.prepareQuoteMarkers(view);
+        if (view.querySelector('table')) this.prepareTableTools(view);
+        this.markChanged();
+      }
+    }
+  };
+
+  Editor.prototype.cleanPastedHtml = function (html, fallbackPlain) {
+    try {
+      var doc = new DOMParser().parseFromString(MF.sanitizeFragment(html), 'text/html');
+      var allowed = { P: 1, BR: 1, STRONG: 1, B: 1, EM: 1, I: 1, U: 1, DEL: 1, S: 1, MARK: 1, CODE: 1, PRE: 1, A: 1, IMG: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1, HR: 1, SUP: 1, SUB: 1, KBD: 1 };
+      function scrub(root) {
+        var out = '';
+        for (var i = 0; i < root.childNodes.length; i++) {
+          var n = root.childNodes[i];
+          if (n.nodeType === 3) { out += MF.escapeHtml(n.nodeValue); continue; }
+          if (n.nodeType !== 1) continue;
+          var tag = n.tagName;
+          if (/^(SCRIPT|STYLE|META|LINK|HEAD|SVG)$/.test(tag)) continue;
+          var inner = scrub(n);
+          if (!allowed[tag]) { out += inner; continue; }
+          var low = tag.toLowerCase();
+          if (tag === 'B') low = 'strong';
+          if (tag === 'I') low = 'em';
+          if (tag === 'S') low = 'del';
+          if (tag === 'BR' || tag === 'HR') { out += '<' + low + '>'; continue; }
+          if (tag === 'IMG') {
+            var src = MF.inline.safeUrl(n.getAttribute('src') || '');
+            var alt = n.getAttribute('alt') || '';
+            if (src && src !== '#') out += '<img class="mf-img" src="' + MF.escapeHtml(src) + '" alt="' + MF.escapeHtml(alt) + '">';
+            continue;
+          }
+          if (tag === 'A') {
+            var href = MF.inline.safeUrl(n.getAttribute('href') || '');
+            out += '<a class="mf-link" href="' + MF.escapeHtml(href) + '" data-mf-url="' + MF.escapeHtml(href) + '">' + inner + '</a>';
+            continue;
+          }
+          out += '<' + low + '>' + inner + '</' + low + '>';
+        }
+        return out;
+      }
+      var res = scrub(doc.body);
+      return res || MF.escapeHtml(fallbackPlain);
+    } catch (e) {
+      return MF.escapeHtml(fallbackPlain);
+    }
+  };
+
+  Editor.prototype.pasteMarkdownBlocks = function (mdText) {
+    var idx = this.editing;
+    if (idx < 0) return;
+    var view = this.activeView();
+    if (!view) return;
+    var sel = global.getSelection();
+    if (sel && sel.rangeCount) {
+      var r = sel.getRangeAt(0);
+      r.deleteContents();
+      var marker = document.createTextNode('@@MF_PASTE_SPLIT@@');
+      r.insertNode(marker);
+    }
+    this.syncMarkerState();
+    var currentMd = MF.viewToMarkdown(view, Object.assign(this.app.renderOpts(), { hadNewline: true }));
+    var parts = currentMd.split('@@MF_PASTE_SPLIT@@');
+    var combined = parts.length === 2
+      ? (parts[0] + '\n\n' + mdText.trim() + '\n\n' + parts[1]).replace(/\n{3,}/g, '\n\n')
+      : (currentMd + '\n' + mdText.trim() + '\n');
+    this.editing = -1; this.rich = false; this.changed = false;
+    var el = this.app.virt.nodes.get(idx);
+    this.cleanupWidgets(el);
+    this.app.applyEdit(idx, combined);
+  };
+
+  Editor.prototype.pasteImageFile = function (file) {
+    var self = this;
+    var ext = (file.type && file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+    var reader = new FileReader();
+    reader.onload = async function () {
+      var dataUrl = String(reader.result || '');
+      var comma = dataUrl.indexOf(',');
+      var base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+      if (!base64) return;
+      var saved = await global.PF.saveImage(self.app.filePath, base64, ext);
+      if (!saved || saved.error) { self.app.toast('保存图片失败：' + (saved && saved.error || ''), 'error'); return; }
+      var resolved = MF.inline.resolveUrl(saved.src, self.app.renderOpts());
+      if (self.editing >= 0 && self.rich) {
+        var view = self.activeView();
+        if (view) {
+          view.focus({ preventScroll: true });
+          var imgHtml = '<img class="mf-img" src="' + MF.escapeHtml(resolved) + '" data-mf-raw-src="' + MF.escapeHtml(saved.src) + '" alt="图片">';
+          self.exec('insertHTML', imgHtml);
+          var inserted = view.querySelector('img[data-mf-raw-src]');
+          if (inserted) {
+            inserted.removeAttribute('data-mf-raw-src');
+            if (self.app.baseUrl && resolved.indexOf(self.app.baseUrl) === 0) {
+              inserted.setAttribute('src', resolved);
+            }
+          }
+          self.markChanged();
+          self.app.toast('已插入图片 ' + saved.src);
+          return;
+        }
+      }
+      if (self.editing >= 0 && !self.rich) {
+        var el = self.app.virt.nodes.get(self.editing);
+        var ta = el && el.querySelector('.mf-src');
+        if (ta) self.replaceRawSelection(ta, '![](' + saved.src + ')', ta.selectionStart, ta.selectionEnd);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  /* ====================================================================== *
+   * Selection & Formatting Toolbar Actions
+   * ====================================================================== */
   Editor.prototype.selectionIndex = function () {
     var sel = global.getSelection();
     if (!sel || !sel.rangeCount) return -1;
@@ -608,10 +1649,22 @@
     return html + '</tbody></table></div><p><br></p>';
   };
 
-  Editor.prototype.listSelection = function (view, range, ordered) {
+  Editor.prototype.listSelection = function (view, range, ordered, asTask) {
     var anchor = range.commonAncestorContainer;
     var anchorEl = anchor.nodeType === 1 ? anchor : anchor.parentElement;
-    if (anchorEl && anchorEl.closest('li')) {
+    var existingLi = anchorEl && anchorEl.closest('li');
+    if (existingLi && asTask) {
+      var existCb = existingLi.querySelector(':scope > .mf-task');
+      if (existCb) { existCb.remove(); existingLi.classList.remove('mf-li-task'); }
+      else {
+        existingLi.classList.add('mf-li-task');
+        var ncb = document.createElement('input');
+        ncb.type = 'checkbox'; ncb.className = 'mf-task'; ncb.setAttribute('data-task', '1');
+        existingLi.insertBefore(ncb, existingLi.firstChild);
+      }
+      return;
+    }
+    if (existingLi) {
       this.exec(ordered ? 'insertOrderedList' : 'insertUnorderedList');
       return;
     }
@@ -627,6 +1680,12 @@
     blocks[0].parentNode.insertBefore(list, blocks[0]);
     for (var i = 0; i < blocks.length; i++) {
       var item = document.createElement('li');
+      if (asTask) {
+        item.className = 'mf-li mf-li-task';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'mf-task'; cb.setAttribute('data-task', '1');
+        item.appendChild(cb);
+      }
       while (blocks[i].firstChild) item.appendChild(blocks[i].firstChild);
       list.appendChild(item);
       blocks[i].remove();
@@ -643,13 +1702,16 @@
     var lists = view.querySelectorAll('ul,ol');
     for (i = 0; i < lists.length; i++) lists[i].classList.add('mf-list');
     var items = view.querySelectorAll('li');
-    for (i = 0; i < items.length; i++) items[i].classList.add('mf-li');
+    for (i = 0; i < items.length; i++) {
+      items[i].classList.add('mf-li');
+      if (items[i].querySelector(':scope > .mf-task')) items[i].classList.add('mf-li-task');
+    }
     var quotes = view.querySelectorAll('blockquote');
     for (i = 0; i < quotes.length; i++) quotes[i].classList.add('mf-quote');
     var pres = view.querySelectorAll('pre');
     for (i = 0; i < pres.length; i++) pres[i].classList.add('mf-pre');
     var links = view.querySelectorAll('a[href]');
-    for (i = 0; i < links.length; i++) links[i].classList.add('mf-link');
+    for (i = 0; i < links.length; i++) if (!links[i].classList.contains('mf-fn-back')) links[i].classList.add('mf-link');
     var tables = view.querySelectorAll('table');
     for (i = 0; i < tables.length; i++) {
       tables[i].classList.add('mf-table');
@@ -660,6 +1722,7 @@
         wrap.appendChild(tables[i]);
       }
     }
+    if (tables.length) this.prepareTableTools(view);
   };
 
   Editor.prototype.setLinkUrl = function (anchor, url) {
@@ -699,8 +1762,31 @@
       case 'italic': this.exec('italic'); blockChange = !collapsed; break;
       case 'underline': if (collapsed) { this.exec('underline'); blockChange = false; } else this.insertInline(range, 'u', '', false); break;
       case 'strike': this.exec('strikeThrough'); blockChange = !collapsed; break;
-      case 'code': this.insertInline(range, 'code', 'mf-code', true); break;
-      case 'mark': this.insertInline(range, 'mark', '', false); break;
+      case 'code': {
+        var codeHost = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement);
+        var existingCode = codeHost && codeHost.closest ? codeHost.closest('code.mf-code') : null;
+        if (existingCode) {
+          var txtNode = document.createTextNode(existingCode.textContent);
+          existingCode.replaceWith(txtNode);
+          var cr = document.createRange(); cr.selectNodeContents(txtNode);
+          var cs = global.getSelection(); cs.removeAllRanges(); cs.addRange(cr);
+        } else {
+          this.insertInline(range, 'code', 'mf-code', true);
+        }
+        break;
+      }
+      case 'mark': {
+        var markHost = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement);
+        var existingMark = markHost && markHost.closest ? markHost.closest('mark') : null;
+        if (existingMark) {
+          var frag = document.createDocumentFragment();
+          while (existingMark.firstChild) frag.appendChild(existingMark.firstChild);
+          existingMark.replaceWith(frag);
+        } else {
+          this.insertInline(range, 'mark', '', false);
+        }
+        break;
+      }
       case 'link': {
         var anchorNode = range.commonAncestorContainer;
         var anchorEl = anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement;
@@ -722,25 +1808,44 @@
         break;
       }
       case 'paragraph': this.exec('formatBlock', '<p>'); break;
-      case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':
-        this.exec('formatBlock', '<' + kind + '>'); break;
-      case 'list': this.listSelection(view, range, false); break;
-      case 'olist': this.listSelection(view, range, true); break;
-      case 'quote': this.exec('formatBlock', '<blockquote>'); break;
+      case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6': {
+        var hCur = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement);
+        var sameH = hCur && hCur.closest ? hCur.closest(kind) : null;
+        this.exec('formatBlock', sameH ? '<p>' : '<' + kind + '>');
+        break;
+      }
+      case 'list': this.listSelection(view, range, false, false); break;
+      case 'olist': this.listSelection(view, range, true, false); break;
+      case 'tasklist': this.listSelection(view, range, false, true); break;
+      case 'quote': {
+        var qHost = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement);
+        var inQuote = qHost && qHost.closest ? qHost.closest('blockquote') : null;
+        if (inQuote) {
+          var qFrag = document.createDocumentFragment();
+          var qMarkers = inQuote.querySelectorAll('.mf-quote-marker');
+          for (var qm = 0; qm < qMarkers.length; qm++) qMarkers[qm].remove();
+          while (inQuote.firstChild) qFrag.appendChild(inQuote.firstChild);
+          inQuote.replaceWith(qFrag);
+        } else {
+          this.exec('formatBlock', '<blockquote>');
+        }
+        break;
+      }
       case 'codeblock': this.exec('formatBlock', '<pre>'); break;
       case 'table': this.exec('insertHTML', this.tableHtml(selected)); break;
-      case 'mathblock': this.exec('insertHTML', '<div class="mf-math-block mf-math-raw" data-mf-math="1">' + MF.escapeHtml(selected || '公式') + '</div><p><br></p>'); break;
+      case 'mathblock': this.exec('insertHTML', '<div class="mf-math-block mf-math-raw" data-mf-math="1" data-mf-tex="' + MF.escapeHtml(selected || '公式') + '">' + MF.escapeHtml(selected || '公式') + '</div><p><br></p>'); break;
       case 'image': {
-        var src = global.prompt('图片地址', 'https://');
+        var src = global.prompt('图片地址（支持本地相对路径或 https://）：', 'https://');
         if (src === null) return true;
         this.exec('insertHTML', '<img class="mf-img" src="' + MF.escapeHtml(src) + '" alt="' + MF.escapeHtml(selected || '图片') + '">');
         break;
       }
-      case 'hr':
+      case 'hr': {
         range.collapse(false);
         var sel = global.getSelection(); sel.removeAllRanges(); sel.addRange(range);
         this.exec('insertHTML', '<hr>');
         break;
+      }
       default: return false;
     }
     this.normalizeRichView(view);
@@ -759,8 +1864,9 @@
 
   Editor.prototype.applyRawFormat = function (kind) {
     var el = this.app.virt.nodes.get(this.editing);
-    var ta = el && el.querySelector('.mf-src');
+    var ta = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-math-area') || el.querySelector('.mf-src'));
     if (!ta) return false;
+    if (ta.classList.contains('mf-code-area') || ta.classList.contains('mf-math-area')) return false;
     var s = ta.selectionStart, e = ta.selectionEnd;
     var selected = ta.value.slice(s, e);
     if (kind === 'bold') return this.wrapSelection('**');
@@ -770,7 +1876,7 @@
     if (kind === 'mark') return this.wrapSelection('==');
     if (kind === 'code') return this.wrapSelection('`');
     if (kind === 'link') return this.wrapSelection('[', '](https://)');
-    if (kind === 'paragraph' || /^h[1-6]$/.test(kind) || kind === 'list' || kind === 'olist' || kind === 'quote') {
+    if (kind === 'paragraph' || /^h[1-6]$/.test(kind) || kind === 'list' || kind === 'olist' || kind === 'tasklist' || kind === 'quote') {
       var ls = ta.value.lastIndexOf('\n', s - 1) + 1;
       var le = ta.value.indexOf('\n', e); if (le < 0) le = ta.value.length;
       var lines = ta.value.slice(ls, le).split('\n');
@@ -778,6 +1884,7 @@
         if (kind === 'paragraph') lines[i] = lines[i].replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]*/, '');
         else if (/^h[1-6]$/.test(kind)) lines[i] = new Array(+kind.slice(1) + 1).join('#') + ' ' + lines[i].replace(/^ {0,3}#{1,6}[ \t]*/, '');
         else if (kind === 'list') lines[i] = '- ' + lines[i].replace(/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/, '');
+        else if (kind === 'tasklist') lines[i] = '- [ ] ' + lines[i].replace(/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '');
         else if (kind === 'olist') lines[i] = (i + 1) + '. ' + lines[i].replace(/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/, '');
         else lines[i] = '> ' + lines[i].replace(/^ {0,3}>[ \t]?/, '');
       }
@@ -793,7 +1900,11 @@
     return true;
   };
 
+  /* ====================================================================== *
+   * Keyboard Handling: Enter, Backspace/Delete Merge, Table Nav, Code Indent
+   * ====================================================================== */
   var LIST_MARKER = /^([ \t]*)([-*+]|(\d{1,9})([.)]))([ \t]+|$)/;
+  function cleanBoundary(text) { return String(text || '').replace(/[\s\u200b]/g, ''); }
 
   Editor.prototype.richBoundary = function (view, up) {
     var sel = global.getSelection();
@@ -802,84 +1913,729 @@
     test.selectNodeContents(view);
     if (up) test.setEnd(sel.anchorNode, sel.anchorOffset);
     else test.setStart(sel.anchorNode, sel.anchorOffset);
-    return cleanBoundary(test.toString()).length === 0;
+    var frag = test.cloneContents();
+    var ignore = frag.querySelectorAll('.mf-quote-marker, .mf-delimiter, .mf-table-tools, .mf-fn-label, .mf-fn-back');
+    for (var i = 0; i < ignore.length; i++) ignore[i].remove();
+    if (frag.querySelector('img')) return false;
+    return cleanBoundary(frag.textContent).length === 0;
   };
 
-  function cleanBoundary(text) { return text.replace(/[\s\u200b]/g, ''); }
+  Editor.prototype.textOffsetInView = function (view) {
+    var sel = global.getSelection();
+    if (!sel || !sel.rangeCount) return 0;
+    var r = document.createRange();
+    r.selectNodeContents(view);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    var frag = r.cloneContents();
+    var ignore = frag.querySelectorAll('.mf-quote-marker, .mf-delimiter, .mf-table-tools, .mf-fn-label, .mf-fn-back');
+    for (var i = 0; i < ignore.length; i++) ignore[i].remove();
+    return frag.textContent.replace(/\u200b/g, '').length;
+  };
+
+  Editor.prototype.placeCaretAtTextOffset = function (view, targetOffset) {
+    var walker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    var remaining = Math.max(0, targetOffset);
+    var node, lastNode = null;
+    while ((node = walker.nextNode())) {
+      var p = node.parentElement;
+      if (p && p.closest('.mf-quote-marker, .mf-delimiter, .mf-table-tools, .katex, .mf-fn-label, .mf-fn-back')) continue;
+      lastNode = node;
+      var rawVal = node.nodeValue;
+      var count = 0;
+      for (var i = 0; i < rawVal.length; i++) {
+        if (rawVal.charCodeAt(i) === 0x200b) continue;
+        if (count === remaining) {
+          var r = document.createRange();
+          r.setStart(node, i); r.collapse(true);
+          var s = global.getSelection(); s.removeAllRanges(); s.addRange(r);
+          return true;
+        }
+        count++;
+      }
+      remaining -= count;
+    }
+    if (lastNode && remaining === 0) {
+      var r2 = document.createRange();
+      r2.setStart(lastNode, lastNode.nodeValue.length); r2.collapse(true);
+      var s2 = global.getSelection(); s2.removeAllRanges(); s2.addRange(r2);
+      return true;
+    }
+    this.placeCaret(view, targetOffset <= 0);
+    return true;
+  };
 
   Editor.prototype.onKey = function (e) {
-    var ta = e.target;
-    var richView = ta && ta.closest ? ta.closest('.mf-view[contenteditable="true"]') : null;
-    var raw = ta && ta.classList && ta.classList.contains('mf-src');
-    if (!richView && !raw) return;
+    if (this.composing || e.isComposing) return;
+    var t = e.target;
+    var richView = t && t.closest ? t.closest('.mf-view[contenteditable="true"]') : null;
+    var rawSrc = t && t.classList && t.classList.contains('mf-src');
+    var codeArea = t && t.classList && t.classList.contains('mf-code-area');
+    var langInput = t && t.classList && t.classList.contains('mf-lang-input');
+    var mathArea = t && t.classList && t.classList.contains('mf-math-area');
+
+    if (!richView && !rawSrc && !codeArea && !langInput && !mathArea) return;
     if (e.key === 'Escape' && this.app.openMenu) return;
 
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); this.commit(false); if (raw) ta.blur(); else richView.blur(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); this.commit(true); if (raw) ta.blur(); else richView.blur(); return; }
-
-    if (richView) {
-      if (e.key === 'Tab' || ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.key === ']'))) {
+    // Ctrl+Enter: inside a table inserts row below; otherwise commits block or inserts paragraph below code/math
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if (richView) {
+        var sel0 = global.getSelection();
+        var cell0 = sel0 && sel0.anchorNode && (sel0.anchorNode.nodeType === 1 ? sel0.anchorNode : sel0.anchorNode.parentElement);
+        var inCell0 = cell0 && cell0.closest ? cell0.closest('td,th') : null;
+        if (inCell0) {
+          e.preventDefault();
+          this._activeCell = inCell0;
+          this.handleTableAction('rowBelow', inCell0.closest('.mf-table-wrap'));
+          return;
+        }
+      }
+      if (codeArea || mathArea) {
         e.preventDefault();
-        var out = e.key === 'Tab' ? e.shiftKey : e.key === ']';
-        var anchor = global.getSelection().anchorNode;
-        var anchorEl = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
-        if (anchorEl && anchorEl.closest('li')) this.exec(out ? 'outdent' : 'indent');
-        else this.exec('insertText', out ? '' : '  ');
-        this.normalizeRichView(richView);
-        this.markChanged();
+        var curIdx = this.editing;
+        this.commit(false);
+        var nextP = this.app.appendEmptyParagraphAfter(curIdx);
+        if (nextP >= 0) { this.app.virt.scrollToIndex(nextP, 'nearest'); this.enter(nextP, { atStart: true }); }
         return;
       }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        var up = e.key === 'ArrowUp';
-        if (this.richBoundary(richView, up)) { e.preventDefault(); this.moveVertical(up); }
+      e.preventDefault();
+      this.commit(false);
+      if (rawSrc) t.blur(); else if (richView) richView.blur();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.commit(true);
+      if (t && t.blur) t.blur();
+      return;
+    }
+
+    if (langInput) {
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        var cArea = langInput.closest('.mf-code-editor').querySelector('.mf-code-area');
+        if (cArea) cArea.focus();
       }
       return;
     }
 
+    if (codeArea || mathArea) {
+      this.onWidgetKey(e, t, codeArea);
+      return;
+    }
+
+    if (richView) {
+      this.onRichKey(e, richView);
+      return;
+    }
+
+    // Raw .mf-src handling
     if (e.key === 'Tab' || ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.key === ']'))) {
       e.preventDefault();
-      this.indentOutdent(ta, e.key === 'Tab' ? e.shiftKey : e.key === ']');
+      this.indentOutdent(t, e.key === 'Tab' ? e.shiftKey : e.key === ']');
       return;
     }
 
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      var pos = ta.selectionStart;
-      if (pos !== ta.selectionEnd) return;
-      var start = ta.value.lastIndexOf('\n', pos - 1) + 1;
-      var line = ta.value.slice(start, pos);
+      var pos = t.selectionStart;
+      if (pos !== t.selectionEnd) return;
+      var start = t.value.lastIndexOf('\n', pos - 1) + 1;
+      var line = t.value.slice(start, pos);
       var m = LIST_MARKER.exec(line);
       if (!m) return;
       e.preventDefault();
       var rest = line.slice(m[0].length);
       if (rest.trim() === '') {
-        ta.setRangeText('', start, pos, 'end');
-        this.autoGrow(ta);
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        t.setRangeText('', start, pos, 'end');
+        this.autoGrow(t);
+        t.dispatchEvent(new Event('input', { bubbles: true }));
         return;
       }
       var nextMarker = m[3] ? (String(parseInt(m[3], 10) + 1) + m[4]) : m[2];
       var prefix = m[1] + nextMarker + (m[5] || ' ');
       var tm = /^(\[[ xX]\])([ \t]+|$)/.exec(rest);
       if (tm) prefix += '[ ] ';
-      ta.setRangeText('\n' + prefix, pos, pos, 'end');
-      this.autoGrow(ta);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      t.setRangeText('\n' + prefix, pos, pos, 'end');
+      this.autoGrow(t);
+      t.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
 
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      var up = e.key === 'ArrowUp';
+      var p = t.selectionStart;
+      if (p !== t.selectionEnd) return;
+      var lineStart = t.value.lastIndexOf('\n', p - 1) + 1;
+      var lineEnd = t.value.indexOf('\n', p); if (lineEnd === -1) lineEnd = t.value.length;
+      var atFirst = lineStart === 0 && p <= lineEnd;
+      var atLast = lineEnd === t.value.length && p >= lineStart;
+      if (up && !atFirst) return;
+      if (!up && !atLast) return;
+      e.preventDefault();
+      this.moveVertical(up);
+    }
+  };
+
+  Editor.prototype.onWidgetKey = function (e, ta, isCode) {
+    if (e.key === 'Tab' || ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.key === ']'))) {
+      e.preventDefault();
+      this.indentOutdent(ta, e.key === 'Tab' ? e.shiftKey : e.key === ']');
+      return;
+    }
+    if (isCode && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var pos = ta.selectionStart;
+      if (pos === ta.selectionEnd) {
+        var ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
+        var curLine = ta.value.slice(ls, pos);
+        var indent = (/^[ \t]*/.exec(curLine) || [''])[0];
+        if (/[{[(:\s]$/.test(curLine.trim()) && /[{[(:]$/.test(curLine.trim())) indent += '  ';
+        e.preventDefault();
+        ta.setRangeText('\n' + indent, pos, pos, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+    }
+    if (e.key === 'Backspace' && ta.value === '' && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+      e.preventDefault();
+      var bIdx = this.editing;
+      this.editing = -1; this.rich = false; this.changed = false;
+      this.cleanupWidgets(this.app.virt.nodes.get(bIdx));
+      this.app.convertBlockToEmptyParagraph(bIdx);
+      this.enter(bIdx, { atStart: true });
+      return;
+    }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       var up = e.key === 'ArrowUp';
       var p = ta.selectionStart;
       if (p !== ta.selectionEnd) return;
       var lineStart = ta.value.lastIndexOf('\n', p - 1) + 1;
       var lineEnd = ta.value.indexOf('\n', p); if (lineEnd === -1) lineEnd = ta.value.length;
-      var atFirst = lineStart === 0 && p <= lineEnd;
-      var atLast = lineEnd === ta.value.length && p >= lineStart;
-      if (up && !atFirst) return;
-      if (!up && !atLast) return;
-      e.preventDefault();
-      this.moveVertical(up);
+      if (up && lineStart === 0 && p <= lineEnd) { e.preventDefault(); this.moveVertical(true); }
+      else if (!up && lineEnd === ta.value.length && p >= lineStart) {
+        e.preventDefault();
+        if (!this.moveVertical(false)) {
+          var cur = this.editing;
+          this.commit(false);
+          var np = this.app.appendEmptyParagraphAfter(cur);
+          if (np >= 0) this.enter(np, { atStart: true });
+        }
+      }
     }
+  };
+
+  Editor.prototype.onRichKey = function (e, richView) {
+    var sel = global.getSelection();
+    var anchor = sel && sel.anchorNode;
+    var anchorEl = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
+
+    // Smart wrap when text is selected and user types *, `, ~, =, $
+    if (sel && !sel.isCollapsed && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
+      var pairMap = { '*': '*', '`': '`', '~': '~', '=': '=', '$': '$' };
+      if (pairMap[e.key] && !(anchorEl && anchorEl.closest('code'))) {
+        var rWrap = sel.getRangeAt(0);
+        if (e.key === '`') {
+          e.preventDefault();
+          this.insertInline(rWrap, 'code', 'mf-code', true);
+          this.markChanged();
+          return;
+        }
+      }
+    }
+
+    // Table keyboard navigation (Tab / Shift+Tab / Enter)
+    var inCell = anchorEl && anchorEl.closest ? anchorEl.closest('td,th') : null;
+    if (inCell) {
+      this._activeCell = inCell;
+      var tbl = inCell.closest('table');
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        var allCells = Array.from(tbl.querySelectorAll('th,td'));
+        var ci = allCells.indexOf(inCell);
+        if (!e.shiftKey) {
+          if (ci + 1 < allCells.length) this.focusCell(allCells[ci + 1], false);
+          else {
+            this.handleTableAction('rowBelow', inCell.closest('.mf-table-wrap'));
+            var updatedCells = tbl.rows[tbl.rows.length - 1].cells;
+            if (updatedCells[0]) this.focusCell(updatedCells[0], true);
+          }
+        } else if (ci > 0) {
+          this.focusCell(allCells[ci - 1], false);
+        }
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        var curRow = inCell.parentElement;
+        var nextRowIdx = curRow.rowIndex + 1;
+        if (nextRowIdx < tbl.rows.length) {
+          this.focusCell(tbl.rows[nextRowIdx].cells[inCell.cellIndex], false);
+        } else {
+          this.handleTableAction('rowBelow', inCell.closest('.mf-table-wrap'));
+        }
+        return;
+      }
+    }
+
+    // Tab / Shift+Tab / Ctrl+[ / Ctrl+]
+    if (e.key === 'Tab' || ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.key === ']'))) {
+      e.preventDefault();
+      var out = e.key === 'Tab' ? e.shiftKey : e.key === ']';
+      if (anchorEl && anchorEl.closest('li')) this.exec(out ? 'outdent' : 'indent');
+      else this.exec('insertText', out ? '' : '  ');
+      this.normalizeRichView(richView);
+      this.markChanged();
+      return;
+    }
+
+    // Enter handling in Rich Mode
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (this.handleRichEnter(e, richView, sel, anchorEl)) return;
+    }
+
+    // Backspace / Delete at block boundaries
+    if (e.key === 'Backspace' && sel && sel.isCollapsed && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (this.handleRichBackspace(e, richView, sel, anchorEl)) return;
+    }
+    if (e.key === 'Delete' && sel && sel.isCollapsed && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (this.richBoundary(richView, false)) {
+        if (this.mergeWithNextBlock(richView)) { e.preventDefault(); return; }
+      }
+    }
+
+    // ArrowUp / ArrowDown across blocks
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      var up = e.key === 'ArrowUp';
+      if (inCell) {
+        var rIdx = inCell.parentElement.rowIndex;
+        var totR = inCell.closest('table').rows.length;
+        if ((up && rIdx === 0) || (!up && rIdx === totR - 1)) {
+          e.preventDefault();
+          if (!this.moveVertical(up) && !up) {
+            var cIdx2 = this.editing;
+            this.commit(false);
+            var np2 = this.app.appendEmptyParagraphAfter(cIdx2);
+            if (np2 >= 0) this.enter(np2, { atStart: true });
+          }
+        }
+        return;
+      }
+      if (this.richBoundary(richView, up)) {
+        e.preventDefault();
+        this.moveVertical(up);
+      } else {
+        var self = this;
+        requestAnimationFrame(function () { self.keepTypewriterScroll(); });
+      }
+    }
+  };
+
+  Editor.prototype.handleRichEnter = function (e, view, sel, anchorEl) {
+    if (!sel || !sel.rangeCount) return false;
+    var range = sel.getRangeAt(0);
+
+    // 1. Inside List Item (UL / OL / Task)
+    var li = anchorEl && anchorEl.closest ? anchorEl.closest('li') : null;
+    if (li && view.contains(li)) {
+      if (e.shiftKey) return false;
+      var liClone = li.cloneNode(true);
+      var subLists = liClone.querySelectorAll('ul,ol,.mf-task,.mf-delimiter');
+      for (var s = 0; s < subLists.length; s++) subLists[s].remove();
+      var liEmpty = cleanBoundary(liClone.textContent).length === 0 && !liClone.querySelector('img');
+
+      if (liEmpty) {
+        e.preventDefault();
+        var parentList = li.parentElement;
+        var outerLi = parentList && parentList.parentElement && parentList.parentElement.closest('li');
+        if (outerLi) {
+          this.exec('outdent');
+          this.normalizeRichView(view);
+          this.markChanged();
+          return true;
+        }
+        // Top-level empty list item -> exit list cleanly into a new paragraph below!
+        var idx = this.editing;
+        li.remove();
+        var remainingItems = parentList ? parentList.querySelectorAll('li').length : 0;
+        if (!remainingItems) {
+          this.editing = -1; this.rich = false; this.changed = false;
+          this.cleanupWidgets(this.app.virt.nodes.get(idx));
+          this.app.convertBlockToEmptyParagraph(idx);
+          this.enter(idx, { atStart: true });
+        } else {
+          this.changed = true;
+          this.commit(false);
+          var newP = this.app.appendEmptyParagraphAfter(idx);
+          if (newP >= 0) this.enter(newP, { atStart: true });
+        }
+        return true;
+      }
+
+      // Task item continuation: create a fresh unchecked task item!
+      if (li.classList.contains('mf-li-task') || li.querySelector(':scope > .mf-task')) {
+        e.preventDefault();
+        range.deleteContents();
+        var tailRange = document.createRange();
+        tailRange.selectNodeContents(li);
+        tailRange.setStart(range.endContainer, range.endOffset);
+        var tailFrag = tailRange.extractContents();
+        var strayTasks = tailFrag.querySelectorAll('.mf-task');
+        for (var st = 0; st < strayTasks.length; st++) strayTasks[st].remove();
+
+        var newLi = document.createElement('li');
+        newLi.className = 'mf-li mf-li-task';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'mf-task'; cb.setAttribute('data-task', '1');
+        newLi.appendChild(cb);
+        var pWrap = document.createElement('p');
+        pWrap.className = 'mf-p';
+        pWrap.appendChild(tailFrag);
+        if (!cleanBoundary(pWrap.textContent) && !pWrap.querySelector('img')) {
+          pWrap.innerHTML = '';
+        }
+        var zNode = document.createTextNode('\u200b');
+        pWrap.insertBefore(zNode, pWrap.firstChild);
+        newLi.appendChild(pWrap);
+        li.parentNode.insertBefore(newLi, li.nextSibling);
+
+        var nr = document.createRange();
+        nr.setStart(zNode, 1); nr.collapse(true);
+        sel.removeAllRanges(); sel.addRange(nr);
+        this.markChanged();
+        this.keepTypewriterScroll();
+        return true;
+      }
+      return false;
+    }
+
+    // 2. Inside Blockquote
+    var bq = anchorEl && anchorEl.closest ? anchorEl.closest('blockquote') : null;
+    if (bq && view.contains(bq)) {
+      if (e.shiftKey) return false;
+      var qP = anchorEl.closest('p');
+      if (qP) {
+        var qClone = qP.cloneNode(true);
+        var qm = qClone.querySelectorAll('.mf-quote-marker,.mf-delimiter');
+        for (var qi = 0; qi < qm.length; qi++) qm[qi].remove();
+        if (cleanBoundary(qClone.textContent).length === 0 && !qP.nextElementSibling) {
+          e.preventDefault();
+          var qIdx = this.editing;
+          qP.remove();
+          if (!bq.querySelector('p')) {
+            this.editing = -1; this.rich = false; this.changed = false;
+            this.cleanupWidgets(this.app.virt.nodes.get(qIdx));
+            this.app.convertBlockToEmptyParagraph(qIdx);
+            this.enter(qIdx, { atStart: true });
+          } else {
+            this.changed = true;
+            this.commit(false);
+            var afterQ = this.app.appendEmptyParagraphAfter(qIdx);
+            if (afterQ >= 0) this.enter(afterQ, { atStart: true });
+          }
+          return true;
+        }
+      }
+      var self = this;
+      requestAnimationFrame(function () {
+        if (self.editing >= 0 && self.rich) {
+          self.normalizeRichView(view);
+          self.prepareQuoteMarkers(view);
+          self.markChanged();
+        }
+      });
+      return false;
+    }
+
+    // 3. Top-level Heading or Paragraph
+    var host = anchorEl && anchorEl.closest ? anchorEl.closest('h1,h2,h3,h4,h5,h6,p') : null;
+    if (!host || host.parentElement !== view) return false;
+
+    if (e.shiftKey) {
+      // Shift+Enter inserts a hard break <br> inside the same paragraph/heading
+      e.preventDefault();
+      range.deleteContents();
+      var br = document.createElement('br');
+      range.insertNode(br);
+      var zw = document.createTextNode('\u200b');
+      br.parentNode.insertBefore(zw, br.nextSibling);
+      var brRange = document.createRange();
+      brRange.setStart(zw, 1); brRange.collapse(true);
+      sel.removeAllRanges(); sel.addRange(brRange);
+      this.markChanged();
+      return true;
+    }
+
+    var fullLine = host.textContent.replace(/\u200b/g, '').trim();
+
+    // Block-level Enter triggers on standalone paragraph syntax:
+    if (host.tagName === 'P' && view.children.length === 1) {
+      // ```lang -> Code Block
+      var fenceM = /^(`{3,}|~{3,})[ \t]*([^\s`~]*)[ \t]*$/.exec(fullLine);
+      if (fenceM) {
+        e.preventDefault();
+        var cIdx = this.editing;
+        var fChars = fenceM[1], fLang = fenceM[2] || '';
+        this.editing = -1; this.rich = false; this.changed = false;
+        this.cleanupWidgets(this.app.virt.nodes.get(cIdx));
+        this.app.blocks[cIdx].empty = false;
+        this.app.applyEdit(cIdx, fChars + fLang + '\n\n' + fChars + '\n');
+        this.enter(cIdx, { atStart: true });
+        return true;
+      }
+      // $$ -> Math Block
+      if (fullLine === '$$' && this.app.settings.math !== false) {
+        e.preventDefault();
+        var mIdx = this.editing;
+        this.editing = -1; this.rich = false; this.changed = false;
+        this.cleanupWidgets(this.app.virt.nodes.get(mIdx));
+        this.app.blocks[mIdx].empty = false;
+        this.app.applyEdit(mIdx, '$$\n\n$$\n');
+        this.enter(mIdx, { atStart: true });
+        return true;
+      }
+      // --- / *** / ___ -> Horizontal Rule + new empty paragraph below
+      if (/^(?:---|___|\*\*\*)$/.test(fullLine)) {
+        e.preventDefault();
+        var hrIdx = this.editing;
+        this.editing = -1; this.rich = false; this.changed = false;
+        this.cleanupWidgets(this.app.virt.nodes.get(hrIdx));
+        this.app.blocks[hrIdx].empty = false;
+        this.app.applyEdit(hrIdx, '---\n');
+        var nextAfterHr = this.app.appendEmptyParagraphAfter(hrIdx);
+        if (nextAfterHr >= 0) this.enter(nextAfterHr, { atStart: true });
+        return true;
+      }
+      // | col1 | col2 | -> Table
+      if (/^\|.+\|$/.test(fullLine) && this.app.settings.tables !== false) {
+        var cols = fullLine.replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); });
+        if (cols.length >= 1) {
+          e.preventDefault();
+          var tIdx = this.editing;
+          var headLine = '| ' + cols.map(function (c) { return c || '列'; }).join(' | ') + ' |';
+          var sepLine = '| ' + cols.map(function () { return '---'; }).join(' | ') + ' |';
+          var rowLine = '| ' + cols.map(function () { return ''; }).join(' | ') + ' |';
+          this.editing = -1; this.rich = false; this.changed = false;
+          this.cleanupWidgets(this.app.virt.nodes.get(tIdx));
+          this.app.blocks[tIdx].empty = false;
+          this.app.applyEdit(tIdx, headLine + '\n' + sepLine + '\n' + rowLine + '\n');
+          this.enter(tIdx, { atStart: false });
+          var newView = this.activeView();
+          var firstTd = newView && newView.querySelector('tbody td');
+          if (firstTd) this.focusCell(firstTd, true);
+          return true;
+        }
+      }
+    }
+
+    // Standard Typora block split on Enter (Heading -> Heading + Paragraph; Paragraph -> Paragraph + Paragraph)
+    e.preventDefault();
+    this.updateInlineMarkers(null, []);
+    range = sel.getRangeAt(0);
+    range.deleteContents();
+
+    var rightRange = document.createRange();
+    rightRange.selectNodeContents(host);
+    rightRange.setStart(range.endContainer, range.endOffset);
+    var rightFrag = rightRange.extractContents();
+
+    var leftDiv = document.createElement('div');
+    leftDiv.appendChild(host.cloneNode(true));
+    var rightP = document.createElement('p');
+    rightP.className = 'mf-p';
+    rightP.appendChild(rightFrag);
+    var rightDiv = document.createElement('div');
+    rightDiv.appendChild(rightP);
+
+    var opts = Object.assign(this.app.renderOpts(), { hadNewline: true });
+    var leftMd = MF.viewToMarkdown(leftDiv, opts).trim();
+    var rightMd = MF.viewToMarkdown(rightDiv, opts).trim();
+
+    var splitIdx = this.editing;
+    var el = this.app.virt.nodes.get(splitIdx);
+    this.editing = -1; this.rich = false; this.changed = false;
+    this.cleanupWidgets(el);
+
+    // Heading with empty left side -> user pressed Enter at start of Heading: insert empty paragraph BEFORE heading!
+    if (/^H[1-6]$/.test(host.tagName) && (/^#{1,6}$/.test(leftMd) || !cleanBoundary(host.textContent))) {
+      var fullHeadingMd = new Array(+host.tagName.slice(1) + 1).join('#') + ' ' + rightMd + '\n';
+      this.app.blocks[splitIdx].empty = false;
+      this.app.applyEdit(splitIdx, fullHeadingMd);
+      var insertedBefore = this.app.insertEmptyParagraphBefore(splitIdx);
+      if (insertedBefore >= 0) this.enter(splitIdx + 2, { atStart: true });
+      return true;
+    }
+
+    var focusBlockIdx = this.app.splitBlockIntoTwo(splitIdx, leftMd, rightMd);
+    if (focusBlockIdx >= 0) {
+      this.app.virt.scrollToIndex(focusBlockIdx, 'nearest');
+      this.enter(focusBlockIdx, { atStart: true });
+      this.keepTypewriterScroll();
+    }
+    return true;
+  };
+
+  Editor.prototype.handleRichBackspace = function (e, view, _sel, anchorEl) {
+    if (!this.richBoundary(view, true)) {
+      // Also check if at start of a task item right after checkbox -> remove checkbox!
+      var liTask = anchorEl && anchorEl.closest ? anchorEl.closest('li.mf-li-task') : null;
+      if (liTask && view.contains(liTask)) {
+        var rTest = document.createRange();
+        rTest.selectNodeContents(liTask);
+        var selNow = global.getSelection();
+        rTest.setEnd(selNow.anchorNode, selNow.anchorOffset);
+        var f = rTest.cloneContents();
+        var ig = f.querySelectorAll('.mf-task,.mf-delimiter');
+        for (var i = 0; i < ig.length; i++) ig[i].remove();
+        if (cleanBoundary(f.textContent).length === 0) {
+          e.preventDefault();
+          var cb = liTask.querySelector(':scope > .mf-task');
+          if (cb) cb.remove();
+          liTask.classList.remove('mf-li-task');
+          this.markChanged();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    var firstChild = view.firstElementChild;
+    if (!firstChild) return false;
+
+    // 1. At start of Heading -> convert Heading back to Paragraph (Typora behavior)
+    if (/^H[1-6]$/.test(firstChild.tagName)) {
+      e.preventDefault();
+      var p = document.createElement('p');
+      p.className = 'mf-p';
+      while (firstChild.firstChild) p.appendChild(firstChild.firstChild);
+      firstChild.replaceWith(p);
+      this.placeCaret(view, true);
+      this.markChanged();
+      return true;
+    }
+
+    // 2. At start of List -> unwrap task checkbox first, or unwrap single-item list to paragraph
+    if (firstChild.tagName === 'UL' || firstChild.tagName === 'OL') {
+      var firstLi = firstChild.querySelector(':scope > li');
+      if (firstLi) {
+        e.preventDefault();
+        var taskCb = firstLi.querySelector(':scope > .mf-task');
+        if (taskCb) {
+          taskCb.remove();
+          firstLi.classList.remove('mf-li-task');
+          this.placeCaret(view, true);
+          this.markChanged();
+          return true;
+        }
+        if (firstChild.querySelectorAll(':scope > li').length === 1) {
+          var pFromLi = document.createElement('p');
+          pFromLi.className = 'mf-p';
+          while (firstLi.firstChild) pFromLi.appendChild(firstLi.firstChild);
+          firstChild.replaceWith(pFromLi);
+          this.normalizeRichView(view);
+          this.placeCaret(view, true);
+          this.markChanged();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 3. At start of Blockquote -> unwrap to Paragraph
+    if (firstChild.tagName === 'BLOCKQUOTE') {
+      var qFirstP = firstChild.querySelector('p');
+      if (qFirstP && firstChild.querySelectorAll('p').length === 1) {
+        e.preventDefault();
+        var qm = qFirstP.querySelector(':scope > .mf-quote-marker');
+        if (qm) qm.remove();
+        firstChild.replaceWith(qFirstP);
+        this.placeCaret(view, true);
+        this.markChanged();
+        return true;
+      }
+      return false;
+    }
+
+    // 4. At start of Paragraph -> merge into previous block!
+    if (firstChild.tagName === 'P') {
+      if (this.mergeWithPrevBlock(view)) {
+        e.preventDefault();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  Editor.prototype.mergeWithPrevBlock = function (view) {
+    var app = this.app;
+    var curIdx = this.editing;
+    if (curIdx <= 0) return false;
+    var prevIdx = curIdx - 1;
+    while (prevIdx >= 0 && app.blocks[prevIdx].type === 'blank') prevIdx--;
+    if (prevIdx < 0) return false;
+
+    var prevBlock = app.blocks[prevIdx];
+    this.updateInlineMarkers(null, []);
+    var curMd = MF.viewToMarkdown(view, Object.assign(app.renderOpts(), { hadNewline: false })).trim();
+
+    // If previous block is HR, Backspace deletes the HR!
+    if (prevBlock.type === 'hr') {
+      this.editing = -1; this.rich = false; this.changed = false;
+      this.cleanupWidgets(app.virt.nodes.get(curIdx));
+      var newCurIdx = app.mergeBlocks(prevIdx, curIdx, curMd ? curMd + '\n' : '');
+      if (newCurIdx >= 0) this.enter(newCurIdx, { atStart: true });
+      return true;
+    }
+
+    if (prevBlock.type !== 'paragraph' && prevBlock.type !== 'heading') {
+      if (!curMd) {
+        this.editing = -1; this.rich = false; this.changed = false;
+        this.cleanupWidgets(app.virt.nodes.get(curIdx));
+        app.removeEmptyBlockAt(curIdx);
+        this.enter(prevIdx, { atStart: false });
+        return true;
+      }
+      return false;
+    }
+
+    // Measure plain-text length of prevBlock so we place the caret right at the join seam!
+    var prevHtml = prevBlock.empty ? '<p class="mf-p"></p>' : MF.renderBlock(app.li, prevBlock, app.renderOpts(), 0);
+    var probe = document.createElement('div');
+    probe.innerHTML = prevHtml;
+    var seamOffset = probe.textContent.replace(/\u200b/g, '').length;
+
+    var prevRaw = prevBlock.empty ? '' : MF.blockText(app.li, prevBlock).replace(/\n+$/, '');
+    var mergedRaw = (prevRaw + curMd) + '\n';
+
+    this.editing = -1; this.rich = false; this.changed = false;
+    this.cleanupWidgets(app.virt.nodes.get(curIdx));
+    var targetIdx = app.mergeBlocks(prevIdx, curIdx, mergedRaw);
+    if (targetIdx >= 0) {
+      this.enter(targetIdx, { caretOffset: seamOffset });
+    }
+    return true;
+  };
+
+  Editor.prototype.mergeWithNextBlock = function (view) {
+    var app = this.app;
+    var curIdx = this.editing;
+    var nextIdx = curIdx + 1;
+    while (nextIdx < app.blocks.length && app.blocks[nextIdx].type === 'blank') nextIdx++;
+    if (nextIdx >= app.blocks.length) return false;
+    var nextBlock = app.blocks[nextIdx];
+    if (nextBlock.type !== 'paragraph' && nextBlock.type !== 'hr') return false;
+
+    this.updateInlineMarkers(null, []);
+    var seamOffset = this.textOffsetInView(view);
+    var curMd = MF.viewToMarkdown(view, Object.assign(app.renderOpts(), { hadNewline: false })).trim();
+    var nextMd = (nextBlock.type === 'hr' || nextBlock.empty) ? '' : MF.blockText(app.li, nextBlock).trim();
+    var mergedRaw = (curMd + nextMd) + '\n';
+
+    this.editing = -1; this.rich = false; this.changed = false;
+    this.cleanupWidgets(app.virt.nodes.get(curIdx));
+    var targetIdx = app.mergeBlocks(curIdx, nextIdx, mergedRaw);
+    if (targetIdx >= 0) {
+      this.enter(targetIdx, { caretOffset: seamOffset });
+    }
+    return true;
   };
 
   Editor.prototype.indentOutdent = function (ta, out) {
@@ -896,7 +2652,7 @@
     } else {
       ta.setRangeText('  ', s, en, 'end');
     }
-    this.autoGrow(ta);
+    if (ta.classList.contains('mf-src')) this.autoGrow(ta);
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   };
 
@@ -906,15 +2662,18 @@
     var idx = from;
     for (var guard = 0; guard < app.blocks.length; guard++) {
       idx += up ? -1 : 1;
-      if (idx < 0 || idx >= app.blocks.length) return;
-      if (app.blocks[idx].type !== 'blank') break;
+      if (idx < 0 || idx >= app.blocks.length) return false;
+      if (app.mode === 'source' || app.blocks[idx].type !== 'blank') break;
     }
     var targetBlock = app.blocks[idx];
     var targetId = targetBlock ? targetBlock.id : null;
     this.commit(false);
     var target = (targetId !== null && app.indexOfId) ? app.indexOfId(targetId) : idx;
-    if (target < 0) return;
+    if (target < 0) return false;
+    app.virt.scrollToIndex(target, 'nearest');
     this.enter(target, { atStart: !up });
+    this.keepTypewriterScroll();
+    return true;
   };
 
   Editor.prototype.wrapSelection = function (before, after) {
@@ -950,26 +2709,28 @@
       return true;
     }
     var el = this.app.virt.nodes.get(this.editing);
-    var ta = el && el.querySelector('.mf-src');
+    var ta = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-math-area') || el.querySelector('.mf-src'));
     if (!ta) return false;
     ta.focus();
     document.execCommand(command);
-    this.autoGrow(ta);
+    if (ta.classList.contains('mf-src')) this.autoGrow(ta);
     return true;
   };
 
-  Editor.prototype.selectText = function (view, query, occurrence, focus) {
+  Editor.prototype.selectText = function (view, query, occurrence, focus, caseSensitive) {
     if (!view || !query) return false;
     var walker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
     var nodes = [], text = '', node;
     while ((node = walker.nextNode())) {
       var parent = node.parentElement;
-      if (parent && parent.closest('.katex, .mf-code-bar, script, style, .mf-delimiter, .mf-quote-marker')) continue;
+      if (parent && parent.closest('.katex, .mf-code-bar, .mf-table-tools, script, style, .mf-delimiter, .mf-quote-marker, .mf-fn-label, .mf-fn-back')) continue;
       nodes.push({ node: node, start: text.length });
       text += node.nodeValue;
     }
-    var at = -1, from = 0, remaining = occurrence || 0, lower = text.toLowerCase(), needle = query.toLowerCase();
-    do { at = lower.indexOf(needle, from); if (at >= 0) from = at + Math.max(1, needle.length); } while (at >= 0 && remaining-- > 0);
+    var at = -1, from = 0, remaining = occurrence || 0;
+    var hay = caseSensitive ? text : text.toLowerCase();
+    var needle = caseSensitive ? query : query.toLowerCase();
+    do { at = hay.indexOf(needle, from); if (at >= 0) from = at + Math.max(1, needle.length); } while (at >= 0 && remaining-- > 0);
     if (at < 0) return false;
     var end = at + query.length;
     var range = document.createRange(), started = false;

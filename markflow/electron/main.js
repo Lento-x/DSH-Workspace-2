@@ -1,5 +1,13 @@
 /* MarkFlow - Electron main process. */
 'use strict';
+if (process.env.ELECTRON_RUN_AS_NODE) {
+  const { spawn } = require('child_process');
+  const env = Object.assign({}, process.env);
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env });
+  child.on('exit', (code) => process.exit(code == null ? 0 : code));
+  return;
+}
 const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -7,9 +15,10 @@ const { registerHandlers, getRecent } = require('./handlers');
 
 let win = null;
 const isMac = process.platform === 'darwin';
-if (process.argv.includes('--smoke')) { app.commandLine.appendSwitch('no-sandbox'); app.commandLine.appendSwitch('disable-gpu'); }
+const isSmoke = process.argv.includes('--smoke');
+if (isSmoke) { app.commandLine.appendSwitch('no-sandbox'); app.commandLine.appendSwitch('disable-gpu'); }
 
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = isSmoke ? true : app.requestSingleInstanceLock();
 if (!gotLock) { app.quit(); }
 else {
   app.on('second-instance', (e, argv) => {
@@ -95,6 +104,7 @@ function buildMenu() {
       label: '文件(&F)', submenu: [
         { label: '新建', accelerator: 'CmdOrCtrl+N', click: () => send('new') },
         { label: '打开…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+        { label: '打开文件夹…', accelerator: 'CmdOrCtrl+Shift+O', click: () => send('openFolder') },
         { label: '最近打开', submenu: recentSub },
         { type: 'separator' },
         { label: '保存', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
@@ -103,7 +113,7 @@ function buildMenu() {
         { label: '导出 HTML…', click: () => send('exportHtml') },
         { label: '导出 PDF…', click: () => send('exportPdf') },
         { label: '打印…', accelerator: 'CmdOrCtrl+P', click: () => send('print') },
-        { label: '偏好设置…', click: () => send('settings') },
+        { label: '偏好设置…', accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
         { type: 'separator' },
         { label: '打开演示', click: () => send('demo') },
         { label: '大文件压力测试（5MB）', click: () => send('largeDemo') },
@@ -116,22 +126,70 @@ function buildMenu() {
         { label: '撤销', accelerator: 'CmdOrCtrl+Z', click: () => send('undo') },
         { label: '重做', accelerator: 'CmdOrCtrl+Shift+Z', click: () => send('redo') },
         { type: 'separator' },
-        { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' },
+        { label: '剪切', role: 'cut' },
+        { label: '复制', role: 'copy' },
+        { label: '复制为 Markdown', accelerator: 'CmdOrCtrl+Shift+C', click: () => send('copyMarkdown') },
+        { label: '粘贴', role: 'paste' },
+        { label: '粘贴为纯文本', accelerator: 'CmdOrCtrl+Shift+V', click: () => send('pastePlain') },
+        { label: '全选', role: 'selectAll' },
         { type: 'separator' },
-        { label: '查找…', accelerator: 'CmdOrCtrl+F', click: () => send('find') }
+        { label: '查找…', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
+        { label: '替换…', accelerator: 'CmdOrCtrl+H', click: () => send('replace') }
+      ]
+    },
+    {
+      label: '段落(&P)', submenu: [
+        { label: '一级标题', accelerator: 'CmdOrCtrl+1', click: () => send('h1') },
+        { label: '二级标题', accelerator: 'CmdOrCtrl+2', click: () => send('h2') },
+        { label: '三级标题', accelerator: 'CmdOrCtrl+3', click: () => send('h3') },
+        { label: '四级标题', accelerator: 'CmdOrCtrl+4', click: () => send('h4') },
+        { label: '五级标题', accelerator: 'CmdOrCtrl+5', click: () => send('h5') },
+        { label: '六级标题', accelerator: 'CmdOrCtrl+6', click: () => send('h6') },
+        { label: '普通段落', click: () => send('paragraph') },
+        { type: 'separator' },
+        { label: '表格', accelerator: 'CmdOrCtrl+T', click: () => send('table') },
+        { label: '代码块', accelerator: 'CmdOrCtrl+Shift+K', click: () => send('codeblock') },
+        { label: '数学公式块', accelerator: 'CmdOrCtrl+Shift+M', click: () => send('mathblock') },
+        { label: '引用', accelerator: 'CmdOrCtrl+Shift+Q', click: () => send('quote') },
+        { type: 'separator' },
+        { label: '有序列表', accelerator: 'CmdOrCtrl+Shift+[', click: () => send('olist') },
+        { label: '无序列表', accelerator: 'CmdOrCtrl+Shift+]', click: () => send('list') },
+        { label: '任务列表', click: () => send('tasklist') },
+        { type: 'separator' },
+        { label: '水平分割线', click: () => send('hr') }
+      ]
+    },
+    {
+      label: '格式(&O)', submenu: [
+        { label: '加粗', accelerator: 'CmdOrCtrl+B', click: () => send('bold') },
+        { label: '斜体', accelerator: 'CmdOrCtrl+I', click: () => send('italic') },
+        { label: '下划线', accelerator: 'CmdOrCtrl+U', click: () => send('underline') },
+        { label: '行内代码', accelerator: 'CmdOrCtrl+Shift+`', click: () => send('code') },
+        { label: '删除线', accelerator: 'Alt+Shift+5', click: () => send('strike') },
+        { label: '高亮', accelerator: 'CmdOrCtrl+Shift+H', click: () => send('mark') },
+        { type: 'separator' },
+        { label: '超链接', accelerator: 'CmdOrCtrl+K', click: () => send('link') },
+        { label: '图像', accelerator: 'CmdOrCtrl+Shift+I', click: () => send('image') }
       ]
     },
     {
       label: '视图(&V)', submenu: [
-        { label: '源码 / 实时切换', click: () => send('toggleSource') },
-        { label: '大纲开关', click: () => send('toggleOutline') },
-        { label: '选择主题…', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('toggleTheme') },
+        { label: '显示 / 隐藏侧边栏', accelerator: 'CmdOrCtrl+\\', click: () => send('toggleOutline') },
+        { label: '大纲视图', accelerator: 'CmdOrCtrl+Shift+1', click: () => send('outlineTab') },
+        { label: '文件列表视图', accelerator: 'CmdOrCtrl+Shift+2', click: () => send('filesTab') },
+        { label: '显示 / 隐藏顶部工具栏', click: () => send('toggleToolbar') },
         { type: 'separator' },
+        { label: '源代码模式', accelerator: 'CmdOrCtrl+/', click: () => send('toggleSource') },
+        { label: '专注模式', accelerator: 'F8', click: () => send('toggleFocus') },
+        { label: '打字机模式', accelerator: 'F9', click: () => send('toggleTypewriter') },
+        { type: 'separator' },
+        { label: '选择主题…', accelerator: 'CmdOrCtrl+Shift+L', click: () => send('toggleTheme') },
         { label: '放大', accelerator: 'CmdOrCtrl+Plus', click: () => send('zoomIn') },
         { label: '缩小', accelerator: 'CmdOrCtrl+-', click: () => send('zoomOut') },
-        { label: '重置缩放', accelerator: 'CmdOrCtrl+0', click: () => send('zoomReset') },
+        { label: '实际大小', accelerator: 'CmdOrCtrl+0', click: () => send('zoomReset') },
         { type: 'separator' },
-        { label: '重新加载', accelerator: 'CmdOrCtrl+R', click: () => send('reload') }, { label: '开发者工具', role: 'toggleDevTools' }
+        { label: '重新加载', accelerator: 'CmdOrCtrl+R', click: () => send('reload') },
+        { label: '开发者工具', role: 'toggleDevTools' }
       ]
     },
     {

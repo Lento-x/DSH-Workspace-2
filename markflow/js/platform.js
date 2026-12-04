@@ -12,6 +12,7 @@
       export: mf.export, print: mf.print, pdf: mf.pdf, stat: mf.stat,
       recent: mf.recent, clearRecent: mf.clearRecent, setTitle: mf.setTitle,
       info: mf.info, openExternal: mf.openExternal, pathForFile: mf.pathForFile, typoraRaw: mf.typoraRaw,
+      openFolder: mf.openFolder, listFolder: mf.listFolder, saveImage: mf.saveImage, pickImage: mf.pickImage,
       onMenu: mf.onMenu, onOpenPath: mf.onOpenPath
     };
     return;
@@ -75,6 +76,12 @@
       return { base: 'bundled', files: files };
     },
     openExternal: async function (u) { global.open(u, '_blank', 'noopener'); return true; },
+    openFolder: async function () { return null; },
+    listFolder: async function () { return null; },
+    saveImage: async function (_docPath, dataBase64, ext) {
+      return { src: 'data:image/' + (ext || 'png') + ';base64,' + dataBase64 };
+    },
+    pickImage: async function () { return null; },
     pathForFile: function (f) { return f.name; },
     onMenu: function () { return function () {}; },
     onOpenPath: function () { return function () {}; }

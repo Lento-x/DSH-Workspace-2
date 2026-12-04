@@ -503,6 +503,12 @@
       var b = bs[k];
       b.raw = sub.sliceLines(b.start, b.end);
       b.start = line;
+      if (b.items) {
+        for (var itemIndex = 0; itemIndex < b.items.length; itemIndex++) {
+          b.items[itemIndex].start += line;
+          b.items[itemIndex].end += line;
+        }
+      }
       var n = 0;
       for (var q = 0; q < b.raw.length; q++) { if (b.raw.charCodeAt(q) === 10) n++; }
       b.end = line + Math.max(n, 1);
@@ -528,5 +534,6 @@
   MF.startsNewBlock = startsNewBlock;
   MF.markerKey = markerKey;
   MF.RE = RE;
+  MF.nextBlockId = function () { return uid++; };
 
 })(typeof window !== 'undefined' ? window : globalThis);

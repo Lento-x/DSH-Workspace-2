@@ -111,11 +111,12 @@
     var tag = b.ordered ? 'ol' : 'ul';
     var out = ['<' + tag + ' class="mf-list' + (b.tight ? ' mf-tight' : '') + '"' +
                (b.ordered && b.startNum !== 1 ? ' start="' + b.startNum + '"' : '') + '>'];
+    var sourceLines = MF.blockLinesT(li, b);
 
     for (var n = 0; n < b.items.length; n++) {
       var it = b.items[n];
       var lines = [];
-      for (var q = it.start; q < it.end; q++) lines.push(li.get(q));
+      for (var q = it.start; q < it.end; q++) lines.push(sourceLines[q - b.start] || '');
       if (!lines.length) continue;
 
       lines[0] = lines[0].replace(/^ {0,3}(?:[-*+]|\d{1,9}[.)])([ \t]+|$)/, '');
@@ -168,11 +169,11 @@
     var raw = MF.blockText(li, b).replace(/^\s*\$\$|\$\$\s*$/g, '').trim();
     if (opts && opts.katex && global.katex) {
       try {
-        return '<div class="mf-math-block">' +
+        return '<div class="mf-math-block" data-mf-tex="' + esc(raw) + '">' +
                global.katex.renderToString(raw, { throwOnError: false, displayMode: true }) + '</div>';
       } catch (e) { /* fall through to literal */ }
     }
-    return '<div class="mf-math-block mf-math-raw" title="LaTeX source (KaTeX not loaded)">' + esc(raw) + '</div>';
+    return '<div class="mf-math-block mf-math-raw" data-mf-tex="' + esc(raw) + '" title="LaTeX source (KaTeX not loaded)">' + esc(raw) + '</div>';
   }
 
   /* --------------------------- raw html block --------------------------- */
@@ -227,9 +228,18 @@
         return '<h' + lvl + ' class="mf-h mf-h' + lvl + '" id="h-' + b.id + '">' +
                headingInline(li, b, opts) + '</h' + lvl + '>';
       }
-      case 'paragraph':
-        return '<p class="mf-p">' + inline.render(
-          MF.blockLinesT(li, b).map(function (l) { return l.replace(/^ +/, ''); }).join('\n'), opts) + '</p>';
+      case 'paragraph': {
+        var pLines = MF.blockLinesT(li, b).map(function (l) { return l.replace(/^ +/, ''); });
+        if (!opts || opts.footnotes !== false) {
+          var fnm = /^\[\^([^\]\s]+)\]:[ \t]*([\s\S]*)$/.exec(pLines.join('\n'));
+          if (fnm) {
+            var fnId = esc(fnm[1]);
+            return '<p class="mf-p mf-footnote-def" id="fn-' + fnId + '" data-fn-id="' + fnId + '"><span class="mf-fn-label" contenteditable="false">[^' + fnId + ']:</span> ' +
+                   inline.render(fnm[2], opts) + ' <a class="mf-fn-back" href="#fnref-' + fnId + '" contenteditable="false" title="返回引用处">↩</a></p>';
+          }
+        }
+        return '<p class="mf-p">' + inline.render(pLines.join('\n'), opts) + '</p>';
+      }
       case 'code':        return renderCode(li, b);
       case 'quote':       return renderQuote(li, b, opts, depth);
       case 'list':        return renderList(li, b, opts, depth);

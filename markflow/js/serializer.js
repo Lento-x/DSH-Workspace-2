@@ -79,8 +79,12 @@
     if (node.nodeType !== 1) return '';
     var el = node;
     var tag = el.tagName;
-    if (el.classList.contains('mf-hash') || el.classList.contains('mf-code-bar') || el.classList.contains('mf-delimiter') || el.classList.contains('mf-quote-marker')) return '';
-    if (el.classList.contains('katex') || el.classList.contains('mf-math') || el.classList.contains('mf-math-inline')) return inlineDelimiters(el, mathText(el).replace(/\$/g, '\\$'), '$', '$');
+    if (el.classList.contains('mf-hash') || el.classList.contains('mf-code-bar') || el.classList.contains('mf-delimiter') || el.classList.contains('mf-quote-marker') || el.classList.contains('mf-fn-label') || el.classList.contains('mf-fn-back') || el.classList.contains('mf-table-tools')) return '';
+    if (el.classList.contains('katex') || el.classList.contains('mf-math') || el.classList.contains('mf-math-inline')) {
+      var customTex = el.getAttribute('data-mf-tex');
+      var texBody = customTex !== null ? customTex : mathText(el);
+      return inlineDelimiters(el, texBody.replace(/\$/g, '\\$'), '$', '$');
+    }
     if (el.classList.contains('mf-fnref')) {
       var id = (el.id && el.id.indexOf('fnref-') === 0) ? el.id.slice(6) : clean(el.textContent).replace(/^\[|\]$/g, '');
       return '[^' + id + ']';
@@ -109,7 +113,10 @@
     if (tag === 'U') return inlineDelimiters(el, content, '<u>', '</u>');
     if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') return inlineDelimiters(el, content, '~~', '~~');
     if (tag === 'MARK') return inlineDelimiters(el, content, '==', '==');
-    if (tag === 'SUP' || tag === 'SUB' || tag === 'SPAN' || tag === 'FONT') {
+    if (tag === 'KBD') return '<kbd>' + content + '</kbd>';
+    if (tag === 'SUP' && !el.classList.contains('mf-fnref')) return '<sup>' + content + '</sup>';
+    if (tag === 'SUB') return '<sub>' + content + '</sub>';
+    if (tag === 'SPAN' || tag === 'FONT') {
       var style = el.style || {};
       if (/bold|[6-9]00/i.test(style.fontWeight || '')) content = '**' + content + '**';
       if (/italic/i.test(style.fontStyle || '')) content = '*' + content + '*';
@@ -190,7 +197,7 @@
       }
       var marker = ordered ? (number + i) + '. ' : '- ';
       var body = parts.join('\n\n').replace(/^\n+|\n+$/g, '');
-      var text = marker + (task || '') + body;
+      var text = marker + (task ? (body ? task + body : task.trim()) : body);
       var indent = new Array(marker.length + 1).join(' ');
       var lines = text.split('\n');
       for (var k = 1; k < lines.length; k++) lines[k] = lines[k] ? indent + lines[k] : '';
@@ -231,6 +238,9 @@
     var heading = /^H([1-6])$/.exec(tag);
     if (heading) return new Array(+heading[1] + 1).join('#') + ' ' + inlineChildren(el, ctx).trim() + '\n\n';
     if (tag === 'P') {
+      if (el.classList.contains('mf-footnote-def') && el.getAttribute('data-fn-id')) {
+        return '[^' + el.getAttribute('data-fn-id') + ']: ' + inlineChildren(el, ctx).trim() + '\n\n';
+      }
       if (!clean(el.textContent).trim() && !el.querySelector('img,input,svg,math')) return '';
       return inlineChildren(el, ctx) + '\n\n';
     }
@@ -241,15 +251,19 @@
     if (tag === 'PRE') return fencedCode(el.textContent, el.getAttribute('data-lang') || '');
     if (tag === 'DETAILS') return '---\n' + clean(el.querySelector('pre') ? el.querySelector('pre').textContent : el.textContent).replace(/^前置元数据\s*/, '').trim() + '\n---\n\n';
     if (tag === 'DIV') {
-      if (el.classList.contains('mf-code-wrap')) {
+      if (el.classList.contains('mf-code-wrap') || el.classList.contains('mf-mermaid')) {
         var pre = el.querySelector('pre');
-        return fencedCode(pre ? pre.textContent : el.textContent, el.getAttribute('data-lang') || '');
+        var codeLang = el.classList.contains('mf-mermaid') ? 'mermaid' : (el.getAttribute('data-lang') || '');
+        return fencedCode(pre ? pre.textContent : el.textContent, codeLang);
       }
       if (el.classList.contains('mf-table-wrap')) {
         var tbl = el.querySelector('table');
         return tbl ? table(tbl, ctx) : '';
       }
-      if (el.classList.contains('mf-math-block') || el.hasAttribute('data-mf-math')) return '$$\n' + mathText(el) + '\n$$\n\n';
+      if (el.classList.contains('mf-math-block') || el.hasAttribute('data-mf-math')) {
+        var blkTex = el.getAttribute('data-mf-tex');
+        return '$$\n' + (blkTex !== null ? blkTex : mathText(el)) + '\n$$\n\n';
+      }
       if (el.classList.contains('mf-html')) return el.innerHTML + '\n\n';
       var hasBlock = false;
       for (var i = 0; i < el.children.length; i++) if (BLOCK_TAGS[el.children[i].tagName]) { hasBlock = true; break; }

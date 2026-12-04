@@ -65,6 +65,46 @@
     return idx < this.size ? idx : this.size - 1;
   };
 
+  /** Fast typed-array splice when blocks are inserted/removed (e.g. Enter/Backspace). */
+  HeightMap.prototype.splice = function (idx, removedCount, inserted, estimate) {
+    var oldN = this.size;
+    var insLen = inserted.length;
+    var newN = oldN - removedCount + insLen;
+    var newH = new Float64Array(Math.max(0, newN));
+    var newIds = new Float64Array(Math.max(0, newN));
+    if (idx > 0 && this.h.length) {
+      newH.set(this.h.subarray(0, idx), 0);
+      if (this.ids) newIds.set(this.ids.subarray(0, idx), 0);
+    }
+    for (var j = 0; j < insLen; j++) {
+      var b = inserted[j];
+      newIds[idx + j] = b.id;
+      newH[idx + j] = estimate(b, idx + j);
+    }
+    var tailStart = idx + removedCount;
+    if (tailStart < oldN && this.h.length) {
+      newH.set(this.h.subarray(tailStart, oldN), idx + insLen);
+      if (this.ids) newIds.set(this.ids.subarray(tailStart, oldN), idx + insLen);
+    }
+    this.size = newN;
+    this.h = newH;
+    this.ids = newIds;
+    var bit = new Float64Array(newN + 1);
+    var total = 0;
+    for (var k = 0; k < newN; k++) {
+      var v = newH[k];
+      bit[k + 1] = v;
+      total += v;
+    }
+    for (var i = 1; i <= newN; i++) {
+      var parent = i + (i & -i);
+      if (parent <= newN) bit[parent] += bit[i];
+    }
+    this.bit = bit;
+    this.total = total;
+    return this;
+  };
+
   /** Rebuild for a new block count, carrying measured heights across by block id. */
   HeightMap.prototype.rebuild = function (blocks, estimate) {
     var n = blocks.length;
@@ -151,7 +191,8 @@
   };
 
   Virtualizer.prototype.replaceRange = function (blocks, idx, removedCount, inserted) {
-    if (blocks.length !== this.heights.size || removedCount !== inserted.length) {
+    var delta = inserted.length - removedCount;
+    if (blocks.length !== this.heights.size + delta) {
       this.setDocument(this.li, blocks);
       return;
     }
@@ -160,9 +201,25 @@
       var el = this.nodes.get(i);
       if (el) { el.remove(); this.pool.push(el); this.nodes.delete(i); }
     }
-    for (var j = 0; j < inserted.length; j++) {
-      this.heights.ids[idx + j] = inserted[j].id;
-      this.heights.set(idx + j, this.estimate(inserted[j], idx + j));
+    if (delta !== 0) {
+      var shifted = [];
+      var tail = idx + removedCount;
+      this.nodes.forEach(function (nodeEl, oldIdx) {
+        if (oldIdx >= tail) shifted.push([oldIdx, nodeEl]);
+      });
+      for (var s = 0; s < shifted.length; s++) this.nodes.delete(shifted[s][0]);
+      for (var s2 = 0; s2 < shifted.length; s2++) {
+        var nextIdx = shifted[s2][0] + delta;
+        var movedEl = shifted[s2][1];
+        movedEl.setAttribute('data-idx', String(nextIdx));
+        this.nodes.set(nextIdx, movedEl);
+      }
+      this.heights.splice(idx, removedCount, inserted, this.estimate);
+    } else {
+      for (var j = 0; j < inserted.length; j++) {
+        this.heights.ids[idx + j] = inserted[j].id;
+        this.heights.set(idx + j, this.estimate(inserted[j], idx + j));
+      }
     }
     this.applyTotal();
     this.render(true);
@@ -230,7 +287,16 @@
       // Register before create() so a factory can look its own node up.
       this.nodes.set(i, el);
       this.create(b, i, el);
-      this.content.appendChild(el);
+      // Insert in ascending index order so multi-block selection follows visual order.
+      var refNode = null, bestIdx = Infinity;
+      this.nodes.forEach(function (candEl, candIdx) {
+        if (candIdx > i && candIdx < bestIdx && candEl.parentNode === self.content) {
+          bestIdx = candIdx;
+          refNode = candEl;
+        }
+      });
+      if (refNode) this.content.insertBefore(el, refNode);
+      else this.content.appendChild(el);
       fresh.push(i);
     }
 
@@ -267,9 +333,9 @@
     }
   };
 
-  /** Blank blocks carry no box of their own; paragraph margins supply spacing. */
+  /** Blank blocks carry no box in live view; in source mode they hold empty lines. */
   Virtualizer.prototype.measure = function (el, b) {
-    if (b.type === 'blank') return 0;
+    if (b.type === 'blank' && !el.firstElementChild) return 0;
     return el.offsetHeight;
   };
 
@@ -301,9 +367,22 @@
     if (idx >= this.blocks.length) idx = this.blocks.length - 1;
     if (idx < 0) return;
     this.render(true);                                  // ensure heights near target are measured
-    var y = this.heights.prefix(idx);
+    var top = this.heights.prefix(idx);
+    var bh = this.heights.get(idx) || 32;
     var vh = this.scroller.clientHeight || 1;
-    if (align === 'center') y -= Math.max(0, (vh - this.heights.get(idx)) / 2);
+    var st = this.scroller.scrollTop;
+    if (align === 'nearest') {
+      if (top >= st + 28 && top + bh <= st + vh - 40) {
+        this.render(true);
+        return;
+      }
+      var nextTop = top < st + 28 ? (top - 28) : (top + bh - vh + 56);
+      this.scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'auto' });
+      this.render(true);
+      return;
+    }
+    var y = top;
+    if (align === 'center') y -= Math.max(0, (vh - bh) / 2);
     else y -= 24;
     this.scroller.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
     this.render(true);

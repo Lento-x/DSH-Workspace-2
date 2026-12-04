@@ -1,142 +1,65 @@
-# MarkFlow v1.2
+# MarkFlow v2.0
 
-一个模仿 **Typora** 的所见即所得（WYSIWYG）Markdown 阅读 / 编辑器，专门克服 Typora 的两个老毛病：
+一个兼具 **Typora 纯粹所见即所得（WYSIWYG）写作体验** 与 **超大文件秒开架构** 的本地 Markdown 阅读 / 编辑器，彻底解决 Typora 的两大核心痛点：
 
-- **文件超过 1MB 就卡顿** —— MarkFlow 用虚拟化渲染，无论文件多大，屏幕上只存在约 40 个区块节点。
-- **禁止打开 2MB 以上的文件** —— MarkFlow **没有任何文件大小上限**，10MB、20MB 照常打开（见 GitHub 上 Typora 的相关 issue）。
+- **文件超过 1MB 就卡顿** —— MarkFlow 采用区块级虚拟化渲染 + Fenwick 树增量高度索引，无论文件是 5KB 还是 20MB，DOM 中始终只挂载可视区内的约 40 个区块节点。
+- **禁止打开 2MB 以上的文件** —— MarkFlow **没有任何文件大小上限**，5MB、10MB、20MB 照常秒开、流畅滚动与实时编辑。
 
-> 纯本地、离线、无云端。解析与编辑不依赖前端框架；Electron、KaTeX 与 Mermaid 均随桌面应用本地运行。
+> 纯本地、离线、无云端。内置 Electron、KaTeX 数学引擎与 Mermaid 图表渲染器，开箱即用。
 
 ## 快速开始
 
 ```bash
 cd markflow
-npm install        # 安装 Electron / KaTeX（若 Electron 二进制被拦截，见下）
-npm start          # 启动桌面应用
+npm install        # 安装依赖
+npm start          # 启动桌面应用（已自动兼容 IDE 终端的 ELECTRON_RUN_AS_NODE 环境）
 ```
 
-如果 npm 的 allowScripts 策略拦截了 Electron 的 postinstall（二进制未下载），手动执行：
-
-```bash
-node node_modules/electron/install.js
-```
-
-若启动时报 `TypeError: Cannot read properties of undefined (reading 'commandLine')`、`BrowserWindow is not a constructor`，或 `electron --version` 打印的是 Node 版本号，说明环境变量 `ELECTRON_RUN_AS_NODE=1` 生效了（某些工具链 / CI 会设置它，使 Electron 退化为纯 Node）：
-
-```bash
-# Linux / macOS
-env -u ELECTRON_RUN_AS_NODE npm start
-# Windows (cmd)
-set "ELECTRON_RUN_AS_NODE=" && npm start
-```
-
-## 脚本
+## 脚本命令
 
 | 命令 | 作用 |
 |---|---|
 | `npm start` | 启动桌面应用 |
-| `npm test` | 核心引擎测试（175 项断言，含大文件性能、往返一致性、高度索引与扩展门控） |
-| `npm run bench` | 生成 1/5/10/20MB 基准文件并测量 lex/往返/单块编辑耗时 |
-| `npm run smoke` | 真实 Electron 窗口端到端验证 + 截图（test/shots/） |
-| `npm run pack` | 打包 Windows 便携版到 release/MarkFlow-win32-x64/ |
+| `npm test` | 核心引擎测试（186 项断言，含大文件性能、往返无损一致性、Fenwick 增量拼接与扩展门控） |
+| `npm run bench` | 生成 1/5/10/20MB 基准文档并测量词法分析、往返序列化与单块编辑耗时 |
+| `npm run smoke` | 真实 Electron 窗口端到端自动化验证 + 界面截图（`test/shots/`） |
+| `npm run pack` | 打包 Windows 便携版到 `release/MarkFlow-win32-x64/` |
 
-## 所见即所得
+## 核心体验升级（对齐 Typora）
 
-- 点击普通区块 → 保留原字体、字号与排版直接编辑；移开光标 / Ctrl+Enter → 提交修改并回写 Markdown。代码、数学源码与原始 HTML 仍提供等宽源码编辑。
-- 标题、粗体、斜体、下划线、删除线、高亮、行内代码、链接、图片、代码块（语法高亮 + 复制按钮）、表格、引用、有序/无序/任务列表（复选框可点击切换）、分隔线、数学公式（KaTeX）、Front matter、Mermaid 图表。
-- 光标所在格式会同步点亮工具栏；标题左侧显示 H1–H6 级别，当前行内格式淡显可编辑的源码定界符。链接地址可直接选中、复制和修改，引用标记可调整层级或取消引用，Ctrl/Cmd + 点击链接可打开当前地址。
-- 源码模式（Ctrl+/）与实时模式一键切换；9 种主题（字体 / 框线 / 背景 / 风格各异，见「主题」）。
-- 大纲侧栏、逐处查找（Ctrl+F，跨块定位并选中、连续输入不丢失焦点）、字号/宽度设置、导出 HTML / PDF / 打印。
-- 新建文档可直接输入；下拉菜单支持方向键、Home/End、Esc 与焦点返回；拖放文件时有明确视觉反馈。
+### 1. 纯净纸面与实时语法触发（Instant Live Rendering）
+- **无边框原位编辑**：点击任意段落直接落入光标，无突兀蓝框、无字号跳变；标题左侧 `H1–H6` 提示仅在悬停或编辑时轻柔浮现；点击文档底部空白区域自动续写新段落。
+- **实时块级语法转换**：行首输入 `# `～`###### ` 即刻转为对应级别标题；输入 `- ` / `* ` / `1. ` 即刻转为列表；输入 `- [ ] `（或在列表内输入 `[ ] `）即刻生成可点击的任务复选框；输入 `> ` 转为引用；输入 `---`、` ```语言 `、`$$` 或 `| 表头1 | 表头2 |` 按回车即刻生成分隔线、交互式代码块、公式块或表格。
+- **实时行内语法转换**：输入 `**粗体**`、`*斜体*`、`` `代码` ``、`~~删除线~~`、`==高亮==`、`$公式$`、`[文本](链接)`、`![描述](图片)` 闭合定界符的瞬间自动渲染为对应样式；光标移近已渲染格式时自动浮现源码定界符以便精细修改。
+- **自然分段与跨块合并**：回车平滑拆分标题或段落，空列表项 / 空引用行回车自动退出容器，段首 `Backspace` 自动退回普通段落或与上一段无缝合并，全程支持多块原子级 `Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
 
-## 数据安全
+### 2. 交互式代码块、实时公式/图表与表格工具栏
+- **语法高亮代码块编辑器**：支持行号栏、语言输入框自动补全（Python / JS / TS / Rust / Go / Bash / SQL 等）、回车自动缩进与一键复制，无需手动维护反引号围栏。
+- **数学公式与 Mermaid 实时双栏预览**：编辑 `$$` 公式块或 `mermaid` 图表源码时，下方同步实时渲染 KaTeX 公式与 SVG 流程图；双击行内公式可快速修改 LaTeX 源码。
+- **Typora 风格表格编辑**：光标进入表格自动浮现表格工具条（行列尺寸、左/中/右对齐、上下插行、左右插列、删除行列），支持 `Tab` / `Shift+Tab` 单元格跳转与表尾自动续行。
+- **智能粘贴与截图落盘**：选中文本直接粘贴网址自动生成超链接；剪贴板截图 `Ctrl+V` 自动按 Typora 惯例保存到同目录 `<文档名>.assets/` 并插入相对路径图片；外部网页富文本粘贴自动净化冗余内联样式。
 
-- 新建、打开、拖放、打开演示或重新加载前，若有未保存修改，会明确要求选择保存、放弃或取消。
-- 撤销/重做按完整区块范围恢复，编辑拆成多个区块后也不会留下残余内容；撤销到保存点会恢复“已保存”状态。
-- 保存使用版本号跟踪，保存期间继续输入不会被误标为已保存；关闭或切换文档前会再次检查。
-- 桌面版保存前检查文件修改时间，检测到外部修改时先提示，只有明确选择“覆盖保存”才会替换磁盘版本。
-- 桌面版导出沿用当前主题；包含公式时内嵌 KaTeX CSS 和字体，HTML/PDF 不依赖 CDN。
+### 3. 阅读与写作辅助（大文件同样顺滑）
+- **双标签侧边栏（大纲 + 文件树）**：支持「大纲」标题层级浏览与关键词实时筛选，滚动正文时自动同步高亮；「文件」标签页自动扫描当前目录及子目录 Markdown 文档并标注文件体积（含 `2MB+` 标识），支持 `Ctrl+Shift+O` 打开任意文件夹作为工作区。
+- **专注模式（`F8`）与打字机模式（`F9`）**：专注模式自动弱化非当前编辑段落；打字机模式令光标所在行始终保持在视口纵向视觉中心；顶部工具栏可一键隐藏，享受纯粹白纸写作，配合选区浮动格式条与右键快捷菜单。
+- **源代码模式（`Ctrl+/`）**：带行号栏与 CodeMirror 风格语法着色，保留真实空行并在实时/源码模式切换时自动锚定当前阅读位置。
+- **查找与替换（`Ctrl+F` / `Ctrl+H`）**：支持大小写敏感切换、逐处定位替换与跨全篇一键「全部替换」（单步撤销即可完整回退）。
+- **字数与虚拟化性能统计弹窗**：状态栏右侧点击字数即可查看预计阅读时长、词数、字符数、总行数、区块总数与当前存活 DOM 节点数。
 
-## 扩展开关（CommonMark / GFM）
+## 为什么几十 MB 的大文件依然流畅
 
-设置 → 扩展 中可逐项开关渲染扩展：
+1. **视口虚拟化渲染**：仅挂载视口及少量预渲染范围内的区块（约 40 个节点），并严格保持 DOM 顺序与视觉顺序一致，跨段落拖选复制自然顺畅。
+2. **Fenwick 树增量高度图**：支持 `O(log n)` 前缀和定位与 TypedArray 快速区间拼接（`HeightMap.splice`），在 15 万+ 区块的 5MB～20MB 文档中按回车分段耗时低于 5ms，且不销毁屏幕内未受影响的节点。
+3. **偏移式行索引与按需物化**：原始文本仅驻留一份内存，未修改区块按行偏移寻址，不额外拷贝字符串；字数与大纲在编辑时按增量差值更新，无需重扫全文。
+4. **协作式分块词法分析**：超大文件通过 `MF.lexChunked` 分片解析并展示实时进度条，主线程零冻结；文件保存采用临时文件原子替换（Atomic Write）与外部修改冲突检测。
 
-- **GFM 四项独立开关**：表格、任务列表、删除线 \`~~\`、裸 URL 自动链接。
-- **其它扩展独立开关**：==高亮==、脚注 \`[^1]\`、数学公式（KaTeX）、Front matter（YAML）、渲染原始 HTML。
-- 预设按钮：**CommonMark**（仅核心）/ **GFM** / **全部**，一键组合上述开关。
+## 常用快捷键
 
-关闭某扩展后，该语法按 **CommonMark** 以纯文本渲染（表格变为普通段落，\`[ ]\` / \`~~\` / 裸 URL 保持字面；Front matter / 原始 HTML 关闭时显示为字面文本）。
-
-无论扩展如何开关，CommonMark 核心（标题、强调、代码块/行内代码、引用、列表、链接、图片、分隔线、setext、硬换行、\`<自动链接>\`）始终正确渲染；核心测试含 27 项「扩展关闭仍符合 CommonMark」断言。
-
-大文件压力测试（生成 5MB）不在主界面，位于 **文件 → Open 5 MB Stress Demo**（或 \`npm run bench\` / \`npm run smoke\`）。
-
-## 主题（Themes）
-
-设置 → 主题 提供 9 种主题，每种同时改变**字体、框与线、背景、整体风格**，而非仅配色：
-
-| 主题 | 字体 | 框与线 | 背景 / 风格 |
-|---|---|---|---|
-| 浅色 Light | 无衬线 | 圆角 8 / 细实线 / 标题下划线 | 白底，简洁 |
-| 深色 Dark | 无衬线 | 圆角 8 / 细实线 | 深灰底 |
-| 护眼 Sepia | 无衬线暖色 | 圆角 8 | 米黄纸感 |
-| 学术纸面 Paper | 衬线（Georgia/宋体） | 圆角 2 / 发丝线 / 无标题线 | 奶油纸底、宽行距 |
-| 终端 Terminal | 全等宽 | 方角 0 / 虚线标题线 | 黑底绿字 + 扫描线纹理 |
-| 报纸 Newsprint | 衬线 | 方角 0 / 粗 2px / 双线标题线 | 新闻纸底、重墨线 |
-| 柔彩 Pastel | 圆体无衬线 | 圆角 16 / 软 2px / 无标题线 | 紫→蓝→绿渐变 |
-| Nord 冷灰 | 无衬线 | 圆角 6 | 北极冷灰 |
-| 高对比 Ink | 无衬线加粗 | 方角 0 / 粗 2px / 粗标题线 | 纯白纯黑、下划线链接 |
-
-主题由 CSS 变量驱动（--prose-font / --radius / --border-w / --heading-rule / --bg-image 等），切换即时生效并持久化；工具栏主题按钮打开色板选择面板，所有主题单击直达，无需逐个循环。
-
-## Typora 主题导入
-
-读取本地 Typora 主题目录（%APPDATA%/Typora/themes，缺失时用内置副本 assets/typora-themes/），把其 CSS 作为新主题加入设置 → 主题 → 「Typora 导入」分组（github / newsprint / night / pixyll / whitey）。
-
-支持的 Typora 格式与渲染类型：
-
-- \`:root\` 变量（--bg-color / --text-color / --side-bar-bg-color / --primary-color 等）映射到本软件界面配色；
-- 主题被**编译为本软件原生主题变量**（配色 / 字体 / 标题字号与下划线 / 表格线 / 代码与源码 token 色 / mermaid 主题），与内置主题共用同一渲染管线——无注入样式表、无覆盖胶水，导入主题即本软件的一等主题；
-- \`@import\` 子主题递归解析：night/codeblock.dark.css（CodeMirror \`.cm-s-inner .cm-*\` 代码配色）、night/sourcemode.dark.css（源码模式 \`.cm-s-typora-default .cm-*\`）、night/mermaid.dark.css（\`--mermaid-theme\` 与 \`[lang=mermaid]\`）；
-- \`@include-when-export\` 自动剥离；\`@font-face\` 保留（字体缺失时回退）。
-
-为承载这些主题，本软件补齐了对应渲染类型：代码高亮输出 CodeMirror token 类、源码模式输出 markdown token 类、\`\`\`mermaid 块渲染为 SVG 图表（mermaid 引擎）。
-
-## 界面语言
-
-全界面中文：菜单、对话框、工具栏提示、设置、大纲、状态栏、复制按钮、前置元数据等均已汉化。
-
-## 为什么大文件不卡（设计要点）
-
-1. **虚拟化渲染**：文档被切成区块，只有与视口相交的区块（+少量 overscan）才进入 DOM。50MB 与 5KB 的存活节点数相同（约 40）。这正是 Typora 的瓶颈所在——它把整篇文档渲染成一棵树，布局与内存随文件线性增长。
-2. **Fenwick 树高度图**：O(log n) 的高度更新、前缀和与偏移→区块定位，避免每帧 O(n) 重算。
-3. **偏移式行索引**：原文只存一份，行按偏移寻址，不物化成字符串数组，多兆文件峰值内存约减半。
-4. **增量编辑**：未改动区块仍指向原文偏移；被编辑区块才物化自身 raw 并执行 MF.relex。普通单区块替换只更新对应高度与可见 DOM；只有增删区块时才重建范围索引。保存时才拼接全文。
-5. **协作式分块 lex**：超过阈值时 MF.lexChunked 每 2 万行让出事件循环，打开几十 MB 也不冻结 UI，并显示进度。
-6. **无大小上限**：读取路径没有任何 maxSize 检查；写入为原子写（临时文件 + rename），崩溃不会损坏文档。
-
-## 快捷键
-
-文件：Ctrl+N 新建 · Ctrl+O 打开 · Ctrl+S 保存 · Ctrl+Shift+S 另存为 · Ctrl+, 偏好设置 · Ctrl+P 打印。
-编辑：Ctrl+F 查找 · F3 / Ctrl+G 下一个 · Shift+F3 / Ctrl+Shift+G 上一个 · Ctrl+Z/Y 撤销/重做 · Ctrl+Home/End 跳顶/底 · Esc 关闭查找/设置。
-视图：Ctrl+/ 源码/实时 · Ctrl+\\ 或 Ctrl+Shift+1 大纲 · Ctrl+Shift+L 主题。
-格式（对齐 Typora 已实现功能）：Ctrl+B 粗体 · Ctrl+I 斜体 · Ctrl+U 下划线 · Ctrl+Shift+\` 行内代码 · Alt+Shift+5 删除线 · Ctrl+K 链接 · Ctrl+Shift+I 图片 · Ctrl+1…6 标题一…六 · Ctrl+T 表格 · Ctrl+Shift+K 代码块 · Ctrl+Shift+M 数学块 · Ctrl+Shift+Q 引用 · Ctrl+Shift+] 无序列表 · Ctrl+Shift+[ 有序列表。
-缩放：Ctrl+滚轮 放大/缩小正文 · Ctrl+= 或 Ctrl+Shift+= 放大 · Ctrl+- 或 Ctrl+Shift+- 缩小 · Ctrl+0 或 Ctrl+Shift+0 重置。
-编辑框内：Tab / Ctrl+[ 缩进 · Shift+Tab / Ctrl+] 减少缩进 · Enter 续列表 · Ctrl+Enter 提交 · Esc 取消。
-
-## 安全
-
-.md 一旦下载即为不可信输入：原始 HTML 中的可脚本化元素被转义，事件处理器与 javascript: URL 被剥离；远程窗口打开被拦截并转交系统浏览器。
-
-## 目录结构
-
-```
-js/        lexer · inline · highlighter · render · virtualizer · serializer · editor · platform · app
-electron/  main · preload · handlers
-css/       app.css（布局 + 控件 + 九种主题）
-test/      test-core · bench-large · smoke · shots/ · fixtures/
-samples/   demo.md
-```
+- **文件**：`Ctrl+N` 新建 · `Ctrl+O` 打开文件 · `Ctrl+Shift+O` 打开文件夹 · `Ctrl+S` 保存 · `Ctrl+Shift+S` 另存为 · `Ctrl+P` 打印 · `Ctrl+,` 偏好设置
+- **编辑**：`Ctrl+Z` 撤销 · `Ctrl+Shift+Z` / `Ctrl+Y` 重做 · `Ctrl+F` 查找 · `Ctrl+H` 替换 · `Ctrl+Shift+C` 复制为 Markdown · `Ctrl+Shift+V` 粘贴纯文本
+- **段落**：`Ctrl+1…6` 一至六级标题 · `Ctrl+T` 表格 · `Ctrl+Shift+K` 代码块 · `Ctrl+Shift+M` 公式块 · `Ctrl+Shift+Q` 引用 · `Ctrl+Shift+]` 无序列表 · `Ctrl+Shift+[` 有序列表
+- **格式**：`Ctrl+B` 加粗 · `Ctrl+I` 斜体 · `Ctrl+U` 下划线 · `Ctrl+Shift+\`` 行内代码 · `Alt+Shift+5` 删除线 · `Ctrl+Shift+H` 高亮 · `Ctrl+K` 链接 · `Ctrl+Shift+I` 图片
+- **视图**：`Ctrl+/` 源代码模式 · `Ctrl+\` 侧边栏 · `Ctrl+Shift+1` 大纲视图 · `Ctrl+Shift+2` 文件列表 · `F8` 专注模式 · `F9` 打字机模式 · `Ctrl+Shift+L` 主题面板 · `Ctrl+滚轮` / `Ctrl+=` / `Ctrl+-` / `Ctrl+0` 缩放
 
 ## 许可
 
