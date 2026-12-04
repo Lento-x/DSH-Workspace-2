@@ -40,6 +40,10 @@ function killTree(pid) { try { exec('taskkill /PID ' + pid + ' /T /F', () => {})
   console.log('PACKAGED_DELIMITERS ' + JSON.stringify(delimiters.result.value));
   const d = delimiters.result.value;
   if (!d || d.count !== 2 || !d.editable || d.before !== 'none' || d.after !== 'none') { try { ws.close(); } catch (_) {} killTree(child.pid); process.exit(7); }
+  const emptyTask = await send('Runtime.evaluate', { expression: '(async()=>{const a=window.__app;await a.openText("- [ ]"+String.fromCharCode(10),"packaged-empty-task.md",null);a.dom.content.querySelector(".mf-task").click();await new Promise(r=>setTimeout(r,0));const box=a.dom.content.querySelector(".mf-task");return {raw:a.serialize(),hasTask:!!box,checked:!!(box&&box.checked)};})()', awaitPromise: true, returnByValue: true });
+  console.log('PACKAGED_EMPTY_TASK ' + JSON.stringify(emptyTask.result.value));
+  const task = emptyTask.result.value;
+  if (!task || task.raw !== '- [x]\n' || !task.hasTask || !task.checked) { try { ws.close(); } catch (_) {} killTree(child.pid); process.exit(8); }
   try { ws.close(); } catch (_) {}
   killTree(child.pid); await sleep(600); process.exit(0);
 })().catch(e => { console.log('VERIFY_ERROR ' + e.message); process.exit(5); });

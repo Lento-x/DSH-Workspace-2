@@ -118,6 +118,23 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   eq('height map incremental update', hm.total, 65);
   hm.rebuild(hmBlocks, () => 100);
   eq('height map rebuild carries measurements', hm.total, 65);
+  hm.splice(1, 1, [{ id: 10 }, { id: 11 }], (b) => b.id === 10 ? 15 : 30);
+  eq('height map splice grow size', hm.size, 4);
+  eq('height map splice grow total', hm.total, 10 + 15 + 30 + 30);
+  eq('height map splice prefix(3)', hm.prefix(3), 55);
+  hm.splice(1, 2, [{ id: 12 }], () => 20);
+  eq('height map splice shrink size', hm.size, 3);
+  eq('height map splice shrink total', hm.total, 60);
+
+  // Verify 300k-block Fenwick splice stays fast (< 80ms) for 10MB+ live Enter/Backspace
+  const bigHm = new MF.HeightMap(0);
+  const fakeBig = Array.from({ length: 300000 }, (_, idx) => ({ id: idx + 1 }));
+  bigHm.rebuild(fakeBig, () => 28);
+  const spT0 = Date.now();
+  bigHm.splice(150000, 1, [{ id: 900001 }, { id: 900002 }], () => 28);
+  const spDt = Date.now() - spT0;
+  ok('300k-block Fenwick splice < 80ms', spDt < 80, spDt + 'ms');
+  eq('300k-block Fenwick splice total exact', bigHm.total, 300001 * 28);
 
   /* ============ 5. Inline rendering ============ */
   const I = MF.inline;
@@ -214,6 +231,18 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   const tasks = R('- [ ] open\n- [x] done\n');
   eq('two task checkboxes', (tasks.match(/class="mf-task"/g) || []).length, 2);
   eq('one checked', (tasks.match(/checked/g) || []).length, 1);
+  const originalTask = MF.lex('# 标题\n\n- [ ]\n');
+  const originalTaskBlock = originalTask.blocks.find(b => b.type === 'list');
+  const editedTask = MF.relex('- [x]\n', originalTaskBlock.start)[0];
+  const editedTaskItem = editedTask.items[editedTask.items.length - 1];
+  ok('relex shifts list item ranges with the block', editedTaskItem.start === originalTaskBlock.start && editedTaskItem.end === originalTaskBlock.start + 1, JSON.stringify(editedTask.items));
+  const editedTaskHtml = MF.renderBlock(originalTask.li, editedTask, {}, 0);
+  ok('edited empty task renders from new raw and stays checked', editedTaskHtml.includes('mf-task') && editedTaskHtml.includes('checked'), editedTaskHtml);
+  const originalList = MF.lex('# 标题\n\n- old\n');
+  const originalListBlock = originalList.blocks.find(b => b.type === 'list');
+  const editedList = MF.relex('- new\n', originalListBlock.start)[0];
+  const editedListHtml = MF.renderBlock(originalList.li, editedList, {}, 0);
+  ok('edited list content does not read stale original lines', editedListHtml.includes('new') && !editedListHtml.includes('old'), editedListHtml);
 
   const ol = R('3. three\n4. four\n');
   ok('ordered list is ol', ol.includes('<ol'), ol);
@@ -221,7 +250,8 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
 
   eq('hr renders', R('---\n').trim(), '<hr class="mf-hr">');
   ok('frontmatter collapses', R('---\ntitle: x\n---\n').includes('<details class="mf-frontmatter">'));
-  ok('math block', R('$$\nx^2\n$$\n').includes('mf-math-block'));
+  ok('math block', R('$$\nx^2\n$$\n').includes('mf-math-block') && R('$$\nx^2\n$$\n').includes('data-mf-tex="x^2"'));
+  ok('footnote definition renders anchor and backlink', R('[^1]: 注释内容\n').includes('id="fn-1"') && R('[^1]: 注释内容\n').includes('mf-fn-back'));
 
   /* raw html block is sanitised */
   const rawHtml = R('<div onclick="x()">hi</div>\n');

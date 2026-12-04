@@ -1,5 +1,5 @@
 {
-  "pass": 78,
+  "pass": 93,
   "fail": 0,
   "results": [
     {
@@ -11,7 +11,7 @@
       "ok": true,
       "detail": {
         "label": "文件(&F)",
-        "fileOptions": 16
+        "fileOptions": 17
       }
     },
     {
@@ -20,6 +20,7 @@
       "detail": [
         "new",
         "open",
+        "openFolder",
         "demo",
         "clearRecent"
       ]
@@ -47,7 +48,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 35,
+        "nodes": 37,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -61,7 +62,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 35,
+        "nodes": 37,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -74,7 +75,7 @@
       "name": "demo DOM stays small",
       "ok": true,
       "detail": {
-        "nodes": 35
+        "nodes": 37
       }
     },
     {
@@ -83,7 +84,7 @@
       "detail": {
         "bytes": 1048580,
         "blocks": 31175,
-        "nodes": 34,
+        "nodes": 35,
         "roundTrip": true,
         "openMs": 27
       }
@@ -92,7 +93,7 @@
       "name": "1MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 34,
+        "nodes": 35,
         "blocks": 31175
       }
     },
@@ -107,9 +108,9 @@
       "name": "1MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 36,
-        "endNodes": 31,
-        "scrollMs": 25,
+        "midNodes": 38,
+        "endNodes": 32,
+        "scrollMs": 31,
         "pct": 100
       }
     },
@@ -119,16 +120,16 @@
       "detail": {
         "bytes": 5242900,
         "blocks": 155871,
-        "nodes": 34,
+        "nodes": 35,
         "roundTrip": true,
-        "openMs": 121
+        "openMs": 134
       }
     },
     {
       "name": "5MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 34,
+        "nodes": 35,
         "blocks": 155871
       }
     },
@@ -136,16 +137,16 @@
       "name": "5MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 121
+        "openMs": 134
       }
     },
     {
       "name": "5MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 36,
-        "endNodes": 31,
-        "scrollMs": 19,
+        "midNodes": 38,
+        "endNodes": 32,
+        "scrollMs": 20,
         "pct": 100
       }
     },
@@ -155,16 +156,16 @@
       "detail": {
         "bytes": 10485800,
         "blocks": 311741,
-        "nodes": 34,
+        "nodes": 35,
         "roundTrip": true,
-        "openMs": 238
+        "openMs": 241
       }
     },
     {
       "name": "10MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 34,
+        "nodes": 35,
         "blocks": 311741
       }
     },
@@ -172,15 +173,15 @@
       "name": "10MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 238
+        "openMs": 241
       }
     },
     {
       "name": "10MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 36,
-        "endNodes": 31,
+        "midNodes": 38,
+        "endNodes": 32,
         "scrollMs": 28,
         "pct": 100
       }
@@ -317,11 +318,11 @@
         "rich": true,
         "before": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
         "bold": true,
@@ -339,11 +340,11 @@
         "rich": true,
         "before": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
         "bold": true,
@@ -361,11 +362,11 @@
         "rich": true,
         "before": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
         "bold": true,
@@ -383,11 +384,11 @@
         "rich": true,
         "before": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
           "size": "17px",
-          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
+          "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
         "bold": true,
@@ -471,6 +472,88 @@
       "detail": {
         "raw": "- 修改项\n  - 子项\n- [ ] 待办\n",
         "ok": true
+      }
+    },
+    {
+      "name": "clicking an empty task preserves and checks its Markdown source",
+      "ok": true,
+      "detail": {
+        "plain": {
+          "calls": [
+            "- [x]\n"
+          ],
+          "checked": false,
+          "raw": "- [x]\n",
+          "currentChecked": true,
+          "currentHasTask": true,
+          "blocks": [
+            {
+              "type": "list",
+              "raw": "- [x]\n"
+            },
+            {
+              "type": "blank",
+              "raw": ""
+            }
+          ],
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499326\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499327\" style=\"transform: translateY(39.8px);\"></div>"
+        },
+        "editing": {
+          "calls": [
+            "- [x]\n"
+          ],
+          "checked": false,
+          "raw": "- [x]\n",
+          "currentChecked": true,
+          "currentHasTask": true,
+          "blocks": [
+            {
+              "type": "list",
+              "raw": "- [x]\n"
+            },
+            {
+              "type": "blank",
+              "raw": ""
+            }
+          ],
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499331\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499332\" style=\"transform: translateY(39.8px);\"></div>"
+        }
+      }
+    },
+    {
+      "name": "real mouse click preserves every task and its rendered text",
+      "ok": true,
+      "detail": [
+        {
+          "editing": false,
+          "state": {
+            "raw": "- [ ] 第一项\n  - 子项一\n  - 子项二\n- [x] 第二项\n- [x] 已完成\n",
+            "text": "第一项子项一子项二第二项已完成",
+            "items": 5,
+            "checked": true
+          }
+        },
+        {
+          "editing": true,
+          "state": {
+            "raw": "- [ ] 第一项\n  - 子项一\n  - 子项二\n- [x] 第二项\n- [x] 已完成\n",
+            "text": "第一项子项一子项二第二项已完成",
+            "items": 5,
+            "checked": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "native click on the nested demo list preserves all Markdown and rendered content",
+      "ok": true,
+      "detail": {
+        "raw": "# MarkFlow 演示文档\n\n一个 **所见即所得** 的 Markdown 阅读/编辑器，模仿 Typora，但 *不会* 因为文件变大而卡顿，也 **没有 2MB 打开上限**。\n\n> 点击普通文本即可在原排版中直接编辑，移开光标提交修改。试试点击这一段，或直接输入 `# `、`- [ ] `、`**文字**` 体验实时渲染。\n\n## 行内样式\n\n支持 **粗体**、*斜体*、***粗斜体***、~~删除线~~、==高亮==、`行内代码`，以及 [链接](https://example.com) 和自动链接 https://example.com 。\n\n## 列表与任务\n\n- 第一项\n- 第二项\n  - 嵌套项\n- [x] 待办事项（点击复选框可切换）\n- [x] 已完成事项\n\n1. 有序一\n2. 有序二\n3. 有序三\n\n## 代码块\n\n```js\nconst total = items.reduce((n, x) => n + x.value, 0);\nfunction greet(name) { return name.toUpperCase(); }\n```\n\n## 表格\n\n| 功能 | Typora | MarkFlow |\n|:-----|:------:|---------:|\n| 所见即所得 | 支持 | 支持 |\n| 1MB 文件 | 卡顿 | 流畅 |\n| 2MB+ 文件 | 禁止打开 | 正常打开 |\n\n## 数学公式\n\n$$\ne^{i\\pi} + 1 = 0\n$$\n\n行内公式 $E = mc^2$ 也支持。\n\n## 引用与分隔\n\n> 单层引用\n> > 嵌套引用\n\n---\n\n结束。试着打开一个 5MB 甚至 10MB 的文件看看流畅度。\n",
+        "expected": "# MarkFlow 演示文档\n\n一个 **所见即所得** 的 Markdown 阅读/编辑器，模仿 Typora，但 *不会* 因为文件变大而卡顿，也 **没有 2MB 打开上限**。\n\n> 点击普通文本即可在原排版中直接编辑，移开光标提交修改。试试点击这一段，或直接输入 `# `、`- [ ] `、`**文字**` 体验实时渲染。\n\n## 行内样式\n\n支持 **粗体**、*斜体*、***粗斜体***、~~删除线~~、==高亮==、`行内代码`，以及 [链接](https://example.com) 和自动链接 https://example.com 。\n\n## 列表与任务\n\n- 第一项\n- 第二项\n  - 嵌套项\n- [x] 待办事项（点击复选框可切换）\n- [x] 已完成事项\n\n1. 有序一\n2. 有序二\n3. 有序三\n\n## 代码块\n\n```js\nconst total = items.reduce((n, x) => n + x.value, 0);\nfunction greet(name) { return name.toUpperCase(); }\n```\n\n## 表格\n\n| 功能 | Typora | MarkFlow |\n|:-----|:------:|---------:|\n| 所见即所得 | 支持 | 支持 |\n| 1MB 文件 | 卡顿 | 流畅 |\n| 2MB+ 文件 | 禁止打开 | 正常打开 |\n\n## 数学公式\n\n$$\ne^{i\\pi} + 1 = 0\n$$\n\n行内公式 $E = mc^2$ 也支持。\n\n## 引用与分隔\n\n> 单层引用\n> > 嵌套引用\n\n---\n\n结束。试着打开一个 5MB 甚至 10MB 的文件看看流畅度。\n",
+        "text": "第一项第二项嵌套项待办事项（点击复选框可切换）已完成事项",
+        "html": "<ul class=\"mf-list mf-tight\"><li class=\"mf-li\"><p class=\"mf-p\">第一项</p></li><li class=\"mf-li\"><p class=\"mf-p\">第二项</p><ul class=\"mf-list mf-tight\"><li class=\"mf-li\"><p class=\"mf-p\">嵌套项</p></li></ul></li><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"><p class=\"mf-p\">待办事项（点击复选框可切换）</p></li><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"><p class=\"mf-p\">已完成事项</p></li></ul>",
+        "hasTask": true,
+        "checked": true
       }
     },
     {
@@ -621,21 +704,44 @@
           "text": "**",
           "display": "inline",
           "visibility": "visible",
-          "opacity": "0.66",
-          "width": 14.34375,
-          "height": 14.5,
+          "opacity": "0.62",
+          "width": 16.3359375,
+          "height": 16.5,
           "editable": "true"
         },
         {
           "text": "**",
           "display": "inline",
           "visibility": "visible",
-          "opacity": "0.66",
-          "width": 14.34375,
-          "height": 14.5,
+          "opacity": "0.62",
+          "width": 16.3359375,
+          "height": 16.5,
           "editable": "true"
         }
       ]
+    },
+    {
+      "name": "drag selection suppresses marker churn until mouseup",
+      "ok": true,
+      "detail": {
+        "initial": 2,
+        "stable": true,
+        "createdDuringDrag": 0,
+        "createdOnRelease": 1,
+        "restored": 2,
+        "active": true
+      }
+    },
+    {
+      "name": "caret immediately before the first formatted character reveals delimiters",
+      "ok": true,
+      "detail": {
+        "counts": {
+          "textStart": 2,
+          "parentBeforeStrong": 2,
+          "precedingTextEnd": 2
+        }
+      }
     },
     {
       "name": "format menu preserves selection and applies the chosen block format",
@@ -715,7 +821,7 @@
           "pdf": true
         },
         "toast": "已导出 export.pdf",
-        "bytes": 1462729
+        "bytes": 1462832
       }
     },
     {
@@ -726,19 +832,31 @@
           "html": true,
           "pdf": true
         },
-        "bytes": 34130
+        "bytes": 34205
       }
     },
     {
-      "name": "quotes use balanced indentation and a subtle non-gradient style",
+      "name": "quotes use only a subtle indented left rule and inherit body typography",
       "ok": true,
       "detail": {
-        "left": "25.5px",
-        "right": "25.5px",
-        "padLeft": "17.85px",
-        "padRight": "17.85px",
+        "marginLeft": "17px",
+        "leftWidth": "3px",
+        "topWidth": "0px",
+        "rightWidth": "0px",
+        "bottomWidth": "0px",
+        "padLeft": "17px",
+        "padRight": "0px",
         "image": "none",
-        "radius": "0px 8px 8px 0px",
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "0px",
+        "color": "rgb(43, 47, 54)",
+        "baseColor": "rgb(43, 47, 54)",
+        "font": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif",
+        "baseFont": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif",
+        "weight": "400",
+        "baseWeight": "400",
+        "style": "normal",
+        "baseStyle": "normal",
         "nested": true
       }
     },
@@ -872,7 +990,7 @@
         "inside": true,
         "panel": true,
         "overflow": false,
-        "overlaps": 0
+        "overlaps": []
       }
     },
     {
@@ -883,7 +1001,107 @@
         "inside": true,
         "panel": true,
         "overflow": false,
-        "overlaps": 0
+        "overlaps": []
+      }
+    },
+    {
+      "name": "Typora clean paper: no focus box on edited prose and subtle gutter badge only when active",
+      "ok": true,
+      "detail": {
+        "idleBadgeOpacity": 0,
+        "editBadgeOpacity": 0.48,
+        "boxShadow": "none"
+      }
+    },
+    {
+      "name": "virtualizer keeps DOM children strictly ordered after scrolling up and down",
+      "ok": true,
+      "detail": {
+        "count": 55,
+        "sorted": true,
+        "sample": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "name": "live Markdown triggers convert headings, task lists, bold, code and links as you type",
+      "ok": true,
+      "detail": {
+        "isH2": true,
+        "isTask": true,
+        "hasInline": true,
+        "inlineMd": "前缀 **加粗** 与 `代码` 及 [链接](https://example.com) 结尾"
+      }
+    },
+    {
+      "name": "Enter splits paragraphs cleanly and Backspace merges across blocks with Undo",
+      "ok": true,
+      "detail": {
+        "twoPara": true,
+        "merged": true,
+        "undone": true,
+        "now": "第一段内容\n\n第二段内容\n"
+      }
+    },
+    {
+      "name": "typing ```lang + Enter opens live syntax-highlighted code editor",
+      "ok": true,
+      "detail": {
+        "hasCodeWidget": true,
+        "langOk": true
+      }
+    },
+    {
+      "name": "typing $$ + Enter opens math block editor with live KaTeX preview",
+      "ok": true,
+      "detail": {
+        "hasMathWidget": true,
+        "previewVisible": true
+      }
+    },
+    {
+      "name": "interactive table toolbar aligns columns and inserts rows cleanly",
+      "ok": true,
+      "detail": {
+        "tableInteractive": {
+          "hasTools": true,
+          "rows": 3
+        },
+        "tableSerialized": "| 姓名 | 分数 |\n| :---: | --- |\n| 李四 |  |\n| 张三 | 95 |\n"
+      }
+    },
+    {
+      "name": "find & replace replaces all matches and undoes in one atomic step",
+      "ok": true,
+      "detail": {
+        "n": 2,
+        "afterRep": "橙子 香蕉\n\n再来一个橙子\n",
+        "afterUndo": "苹果 香蕉\n\n再来一个苹果\n"
+      }
+    },
+    {
+      "name": "dual-tab sidebar lists Markdown files from current directory",
+      "ok": true,
+      "detail": {
+        "items": 1,
+        "folder": "samples"
+      }
+    },
+    {
+      "name": "5MB live Enter paragraph split stays < 80ms and keeps DOM tiny",
+      "ok": true,
+      "detail": {
+        "dt": 37.10000014305115,
+        "nodes": 30,
+        "blocks": 155873
       }
     }
   ]
