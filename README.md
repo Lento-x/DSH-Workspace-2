@@ -1,4 +1,4 @@
-# DSH Workspace 2
+# Markflow
 
 本仓库当前承载 [MarkFlow](markflow/) 项目——一个兼具 **Typora 式纯粹所见即所得（WYSIWYG）写作体验** 与 **超大文件秒开架构** 的本地 Markdown 阅读 / 编辑器。
 
@@ -13,7 +13,7 @@
 
 ## 下载
 
-前往 [Releases](https://github.com/Lento-x/DSH-Workspace-2/releases) 下载 Windows x64 便携版压缩包（如 `MarkFlow-win32-x64-v2.0.0.zip`），解压后运行其中的 `MarkFlow.exe`，保留整个目录即可，免安装、无需 Node.js 环境。完整性可用同名 `.sha256` 文件校验。
+前往 [Releases](https://github.com/Lento-x/Markflow/releases) 下载 Windows x64 便携版压缩包（如 `MarkFlow-win32-x64-v2.0.0.zip`），解压后运行其中的 `MarkFlow.exe`，保留整个目录即可，免安装、无需 Node.js 环境。完整性可用同名 `.sha256` 文件校验。
 
 ## 从源码运行
 
