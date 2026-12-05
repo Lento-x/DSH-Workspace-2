@@ -406,13 +406,25 @@ body.source-mode .mf-src{margin-left:52px;width:calc(100% - 52px);background:col
 #find-input,#replace-input{border:1px solid color-mix(in srgb,var(--border) 85%,transparent);background:var(--bg);color:var(--fg);border-radius:6px;padding:5px 9px;font-size:12px;width:196px;outline:none;font-family:var(--ui-font);transition:border-color .14s,box-shadow .14s}
 #find-input:focus,#replace-input:focus{border-color:var(--accent);box-shadow:var(--focus-ring)}
 #find-input::placeholder,#replace-input::placeholder{color:var(--muted)}
-.replace-spacer{width:28px;flex:0 0 28px}
+.replace-spacer{width:27px;flex:0 0 27px}
 .find-opt{font-family:var(--mono-font);font-size:11px;font-weight:700}
-.find-act-btn{min-height:26px !important;padding:2px 9px !important}
-#find-count{font-size:11px;color:var(--muted);min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+.find-act-btn{min-height:26px !important;padding:2px 10px !important;white-space:nowrap}
+.find-act-btn:disabled{opacity:.42;pointer-events:none}
+#find-count{font-size:11px;color:var(--muted);min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
 #findbar .tb{width:27px;height:27px}
 #findbar.no-results{border-color:color-mix(in srgb,#cf222e 55%,var(--border))}
 #findbar.no-results #find-count{color:#cf222e}
+
+/* Non-intrusive CSS Custom Highlight API styling for search matches */
+::highlight(mf-find-match){background-color:rgba(250,204,21,.38);color:inherit}
+::highlight(mf-find-active){background-color:#f59e0b;color:#111827}
+html[data-theme="dark"] ::highlight(mf-find-match),
+html[data-theme="nord"] ::highlight(mf-find-match),
+html[data-theme="terminal"] ::highlight(mf-find-match){background-color:rgba(250,204,21,.28)}
+html[data-theme="dark"] ::highlight(mf-find-active),
+html[data-theme="nord"] ::highlight(mf-find-active),
+html[data-theme="terminal"] ::highlight(mf-find-active){background-color:#fbbf24;color:#0f172a}
+.mf-find-el-active{outline:2px solid #f59e0b;outline-offset:2px;border-radius:4px;background-color:rgba(245,158,11,.18) !important}
 
 /* ---------- settings ---------- */
 #settings{position:absolute;top:12px;right:18px;width:352px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:hidden;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 95%,var(--bg));backdrop-filter:blur(14px);border:var(--ui-border);border-radius:var(--panel-radius);box-shadow:var(--shadow);z-index:35;cursor:default}

@@ -1,0 +1,1132 @@
+/*!
+ * MarkFlow - Find & Replace Engine
+ * ---------------------------------------------------------------------------
+ * Dedicated, IME-safe, zero-focus-theft Find & Replace controller:
+ * - Uses the CSS Custom Highlight API (::highlight(mf-find-match) and
+ *   ::highlight(mf-find-active)) so searching never mutates DOM nodes and
+ *   never calls window.getSelection() — keeping input focus & CJK IME intact.
+ * - Supports case-sensitive (Aa), whole-word (Ab), and regular expression (.*)
+ *   matching with capture-group expansion ($1, $&, $<name>, etc.).
+ * - Converges virtualized scrolling directly to the exact matched line inside
+ *   prose, headings, lists, tables, code blocks, frontmatter, and source mode.
+ * - Supports single-match replacement (advancing past the replacement without
+ *   infinite loops) and batched full-document replacement with atomic Undo.
+ */
+(function (global) {
+  'use strict';
+
+  var MF = global.MF || (global.MF = {});
+
+  var LIVE_SKIP = '.mf-code-bar, .mf-table-tools, .mf-delimiter, .mf-quote-marker, .mf-fn-back, .katex, script, style';
+  var SYNC_BLOCK_LIMIT = 2500;
+  var CHUNK_BLOCKS = 2000;
+
+  function escapeRegex(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function isAsciiWord(ch) {
+    return /^[A-Za-z0-9_]$/.test(ch);
+  }
+
+  /** Compile a search query + options into a reusable matcher descriptor. */
+  function compileMatcher(query, opts) {
+    opts = opts || {};
+    var q = query == null ? '' : String(query);
+    if (!q) return { empty: true };
+    var cs = !!opts.caseSensitive;
+    var word = !!opts.wholeWord;
+    var isRegex = !!opts.regex;
+    var flags = cs ? 'g' : 'gi';
+    var pattern = isRegex ? q : escapeRegex(q);
+    if (word) {
+      if (isRegex) {
+        pattern = '\\b(?:' + pattern + ')\\b';
+      } else {
+        var pre = isAsciiWord(q.charAt(0)) ? '\\b' : '';
+        var post = isAsciiWord(q.charAt(q.length - 1)) ? '\\b' : '';
+        pattern = pre + pattern + post;
+      }
+    }
+    try {
+      var re = new RegExp(pattern, flags);
+      return {
+        empty: false,
+        error: null,
+        query: q,
+        source: pattern,
+        flags: flags,
+        regex: re,
+        isRegex: isRegex,
+        caseSensitive: cs,
+        wholeWord: word
+      };
+    } catch (err) {
+      return { empty: false, error: (err && err.message) || 'Invalid regex' };
+    }
+  }
+
+  /** Find all non-empty matches of a compiled matcher inside a string. */
+  function findInText(text, matcher) {
+    var out = [];
+    if (!text || !matcher || matcher.empty || matcher.error || !matcher.regex) return out;
+    var re = matcher.regex;
+    re.lastIndex = 0;
+    var m, occ = 0;
+    while ((m = re.exec(text)) !== null) {
+      if (!m[0].length) {
+        re.lastIndex++;
+        if (re.lastIndex > text.length) break;
+        continue;
+      }
+      out.push({ offset: m.index, length: m[0].length, text: m[0], occurrence: occ++ });
+    }
+    return out;
+  }
+
+  /** Expand JS regex replacement tokens ($&, $`, $', $$, $n, $<name>) against a match. */
+  function expandRegexTemplate(rawText, matchObj, template) {
+    var full = matchObj[0];
+    var start = matchObj.index;
+    var groups = matchObj.groups || null;
+    return String(template).replace(/\$([$&`']|\d{1,2}|<[^>]+>)/g, function (token, key) {
+      if (key === '$') return '$';
+      if (key === '&') return full;
+      if (key === '`') return rawText.slice(0, start);
+      if (key === "'") return rawText.slice(start + full.length);
+      if (key.charAt(0) === '<' && key.charAt(key.length - 1) === '>') {
+        var name = key.slice(1, -1);
+        return groups && groups[name] !== undefined ? groups[name] : '';
+      }
+      var num = parseInt(key, 10);
+      if (num >= 1 && num < matchObj.length) return matchObj[num] !== undefined ? matchObj[num] : '';
+      if (key.length === 2) {
+        var single = parseInt(key.charAt(0), 10);
+        if (single >= 1 && single < matchObj.length) {
+          return (matchObj[single] !== undefined ? matchObj[single] : '') + key.charAt(1);
+        }
+      }
+      return token;
+    });
+  }
+
+  /** Compute the exact replacement string for a single match in rawText. */
+  function expandReplacement(rawText, match, replacement, matcher) {
+    var rep = replacement == null ? '' : String(replacement);
+    if (!matcher || !matcher.isRegex) return rep;
+    try {
+      var sticky = new RegExp(matcher.source, (matcher.caseSensitive ? '' : 'i') + 'y');
+      sticky.lastIndex = match.offset;
+      var m = sticky.exec(rawText);
+      if (m) return expandRegexTemplate(rawText, m, rep);
+    } catch (_) {}
+    try {
+      var single = new RegExp(matcher.source, matcher.caseSensitive ? '' : 'i');
+      var m2 = single.exec(rawText.slice(match.offset, match.offset + match.length));
+      if (m2) return expandRegexTemplate(rawText.slice(match.offset, match.offset + match.length), m2, rep);
+    } catch (_) {}
+    return rep;
+  }
+
+  /** Replace all non-empty matches in rawText and return { text, count }. */
+  function replaceAllInText(rawText, replacement, matcher) {
+    if (!rawText || !matcher || matcher.empty || matcher.error || !matcher.regex) {
+      return { text: rawText, count: 0 };
+    }
+    var rep = replacement == null ? '' : String(replacement);
+    var re = new RegExp(matcher.source, matcher.flags);
+    var out = '';
+    var lastEnd = 0;
+    var count = 0;
+    var m;
+    while ((m = re.exec(rawText)) !== null) {
+      if (!m[0].length) {
+        re.lastIndex++;
+        if (re.lastIndex > rawText.length) break;
+        continue;
+      }
+      out += rawText.slice(lastEnd, m.index);
+      out += matcher.isRegex ? expandRegexTemplate(rawText, m, rep) : rep;
+      lastEnd = m.index + m[0].length;
+      count++;
+    }
+    if (!count) return { text: rawText, count: 0 };
+    out += rawText.slice(lastEnd);
+    return { text: out, count: count };
+  }
+
+  /** Binary search for the first match at or after { idx, offset }, wrapping to 0. */
+  function pickInitialMatch(matches, anchor) {
+    if (!matches || !matches.length) return -1;
+    if (!anchor || anchor.idx == null) return 0;
+    var targetIdx = anchor.idx;
+    var targetOff = anchor.offset || 0;
+    var lo = 0, hi = matches.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      var m = matches[mid];
+      if (m.idx < targetIdx || (m.idx === targetIdx && m.offset < targetOff)) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < matches.length ? lo : 0;
+  }
+
+  /** Locate hidden Markdown syntax spans (link/image URLs & inline $math$) for live alignment. */
+  function hiddenMarkdownSpans(raw) {
+    var spans = [];
+    var m;
+    var linkRe = /(!?)\[[^\]]*\]\(([^)\n]+)\)/g;
+    while ((m = linkRe.exec(raw)) !== null) {
+      var urlStart = m.index + m[0].indexOf('](') + 2;
+      var urlEnd = m.index + m[0].length - 1;
+      spans.push({ kind: m[1] ? 'img' : 'link', start: urlStart, end: urlEnd, value: m[2] });
+    }
+    var mathRe = /(?<![\\$])\$(?!\s)([^$\n]+?\S)\$(?!\$)/g;
+    while ((m = mathRe.exec(raw)) !== null) {
+      spans.push({ kind: 'math', start: m.index, end: m.index + m[0].length, value: m[1] });
+    }
+    return spans;
+  }
+
+  function findContainingSpan(spans, start, end) {
+    for (var i = 0; i < spans.length; i++) {
+      var sp = spans[i];
+      if (start >= sp.start && end <= sp.end) return sp;
+    }
+    return null;
+  }
+
+  /** Collect searchable text nodes inside a DOM subtree. */
+  function collectTextMap(root, skipSelector) {
+    var nodes = [], text = '';
+    if (!root) return { text: text, nodes: nodes };
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue) continue;
+      if (skipSelector) {
+        var p = node.parentElement;
+        if (p && p.closest(skipSelector)) continue;
+      }
+      var start = text.length;
+      text += node.nodeValue;
+      nodes.push({ node: node, start: start, end: text.length });
+    }
+    return { text: text, nodes: nodes };
+  }
+
+  /** Build a DOM Range from character offsets [start, end) inside a text map. */
+  function rangeFromSpan(map, start, end) {
+    if (!map || !map.nodes.length || end <= start) return null;
+    var nodes = map.nodes;
+    var lo = 0, hi = nodes.length - 1, si = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (nodes[mid].end <= start) lo = mid + 1;
+      else if (nodes[mid].start > start) hi = mid - 1;
+      else { si = mid; break; }
+    }
+    if (si < 0) return null;
+    var ei = si;
+    while (ei < nodes.length && nodes[ei].end < end) ei++;
+    if (ei >= nodes.length) {
+      ei = nodes.length - 1;
+      end = nodes[ei].end;
+    }
+    try {
+      var r = document.createRange();
+      r.setStart(nodes[si].node, Math.max(0, start - nodes[si].start));
+      r.setEnd(nodes[ei].node, Math.max(0, end - nodes[ei].start));
+      return r;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** Compute the body start offset in a fenced code block's raw Markdown text. */
+  function fencedBodyStart(rawSrc, block) {
+    if (!block || block.indented) return 0;
+    var nl = rawSrc.indexOf('\n');
+    return nl >= 0 ? nl + 1 : rawSrc.length;
+  }
+
+  /** Resolve all matches inside one mounted block to DOM Ranges and/or fallback elements. */
+  function resolveBlockMatches(el, block, rawSrc, blockMatches, mode, matcher) {
+    var results = [];
+    var extraRanges = [];
+    if (!el || !block || !blockMatches || !blockMatches.length) {
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    // 1. Source mode: .mf-source text matches rawSrc (minus trailing \n) 1-to-1!
+    if (mode === 'source') {
+      var srcPre = el.querySelector('.mf-source');
+      var srcMap = collectTextMap(srcPre, null);
+      for (var s = 0; s < blockMatches.length; s++) {
+        var sm = blockMatches[s];
+        var sStart = Math.min(sm.offset, srcMap.text.length);
+        var sEnd = Math.min(sm.offset + sm.length, srcMap.text.length);
+        var sRange = sEnd > sStart ? rangeFromSpan(srcMap, sStart, sEnd) : null;
+        results.push({ match: sm, range: sRange, element: sRange ? null : (srcPre || el) });
+      }
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    var view = el.querySelector('.mf-view');
+
+    // 2. Code blocks in live mode (supports both read view .mf-pre code & live .mf-code-mirror code)
+    if (block.type === 'code') {
+      var isMermaid = block.lang === 'mermaid';
+      var codeEl = el.querySelector('.mf-code-mirror code') || (!isMermaid ? el.querySelector('.mf-pre code') : null);
+      if (isMermaid && !el.querySelector('.mf-code-mirror code')) {
+        var mmdEl = el.querySelector('.mf-mermaid') || view || el;
+        for (var mm = 0; mm < blockMatches.length; mm++) {
+          results.push({ match: blockMatches[mm], range: null, element: mmdEl });
+        }
+        return { results: results, extraRanges: extraRanges };
+      }
+      var codeMap = collectTextMap(codeEl, null);
+      var codeVis = findInText(codeMap.text, matcher);
+      var bodyStart = fencedBodyStart(rawSrc, block);
+      var langBadge = el.querySelector('.mf-code-lang') || el.querySelector('.mf-code-wrap') || el;
+      var bodyCursor = 0;
+      for (var c = 0; c < blockMatches.length; c++) {
+        var cm = blockMatches[c];
+        if (!block.indented && cm.offset < bodyStart) {
+          results.push({ match: cm, range: null, element: langBadge });
+          continue;
+        }
+        var relStart = cm.offset - bodyStart;
+        var relEnd = relStart + cm.length;
+        var cRange = null;
+        if (!block.indented && relStart >= 0 && relEnd <= codeMap.text.length &&
+            codeMap.text.slice(relStart, relEnd) === cm.text) {
+          cRange = rangeFromSpan(codeMap, relStart, relEnd);
+        }
+        if (!cRange && bodyCursor < codeVis.length) {
+          var cv = codeVis[bodyCursor];
+          cRange = rangeFromSpan(codeMap, cv.offset, cv.offset + cv.length);
+        }
+        bodyCursor++;
+        results.push({ match: cm, range: cRange, element: cRange ? null : (codeEl || el) });
+      }
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    // 3. Math blocks in live mode
+    if (block.type === 'math') {
+      var mathRaw = el.querySelector('.mf-math-raw');
+      if (mathRaw) {
+        var mrMap = collectTextMap(mathRaw, null);
+        var mrVis = findInText(mrMap.text, matcher);
+        for (var mr = 0; mr < blockMatches.length; mr++) {
+          var mrv = mrVis[mr];
+          var mrRange = mrv ? rangeFromSpan(mrMap, mrv.offset, mrv.offset + mrv.length) : null;
+          results.push({ match: blockMatches[mr], range: mrRange, element: mrRange ? null : mathRaw });
+        }
+      } else {
+        var mathEl = el.querySelector('.mf-math-block') || view || el;
+        for (var mb = 0; mb < blockMatches.length; mb++) {
+          results.push({ match: blockMatches[mb], range: null, element: mathEl });
+        }
+      }
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    // 4. Frontmatter blocks in live mode
+    if (block.type === 'frontmatter') {
+      var fmPre = el.querySelector('.mf-frontmatter pre') || el.querySelector('.mf-frontmatter-raw');
+      var fmDetails = el.querySelector('.mf-frontmatter');
+      var fmMap = collectTextMap(fmPre, null);
+      var fmVis = findInText(fmMap.text, matcher);
+      var fmOpen = !fmDetails || fmDetails.open;
+      for (var fm = 0; fm < blockMatches.length; fm++) {
+        var fmv = fmOpen ? fmVis[fm] : null;
+        var fmRange = fmv ? rangeFromSpan(fmMap, fmv.offset, fmv.offset + fmv.length) : null;
+        results.push({ match: blockMatches[fm], range: fmRange, element: fmRange ? null : (fmDetails || fmPre || el) });
+      }
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    // 5. Rich prose / heading / list / quote / table / html blocks
+    var map = collectTextMap(view, LIVE_SKIP);
+    var visMatches = findInText(map.text, matcher);
+
+    // Fast path: 1-to-1 match count between raw source and rendered text
+    if (visMatches.length === blockMatches.length) {
+      for (var k = 0; k < blockMatches.length; k++) {
+        var vk = visMatches[k];
+        var rk = rangeFromSpan(map, vk.offset, vk.offset + vk.length);
+        results.push({ match: blockMatches[k], range: rk, element: rk ? null : (view || el) });
+      }
+      return { results: results, extraRanges: extraRanges };
+    }
+
+    // General path: distinguish hidden Markdown syntax (URLs, inline $math$) from visible text
+    var hidden = hiddenMarkdownSpans(rawSrc);
+    var usedVis = new Set();
+    var visCursor = 0;
+    var links = view ? Array.from(view.querySelectorAll('a.mf-link')) : [];
+    var imgs = view ? Array.from(view.querySelectorAll('img.mf-img')) : [];
+    var maths = view ? Array.from(view.querySelectorAll('.katex, .mf-math-inline')) : [];
+
+    for (var i = 0; i < blockMatches.length; i++) {
+      var m = blockMatches[i];
+      var span = findContainingSpan(hidden, m.offset, m.offset + m.length);
+      if (span) {
+        var fb = null;
+        if (span.kind === 'link') {
+          fb = links.find(function (a) {
+            var u = a.getAttribute('data-mf-url') || a.getAttribute('href') || '';
+            return u.indexOf(span.value) >= 0 || span.value.indexOf(u) >= 0;
+          }) || links[0];
+        } else if (span.kind === 'img') {
+          fb = imgs.find(function (im) {
+            var src = im.getAttribute('src') || '';
+            return src.indexOf(span.value) >= 0;
+          }) || imgs[0];
+        } else if (span.kind === 'math') {
+          fb = maths.find(function (me) {
+            var tex = me.getAttribute('data-mf-tex') || '';
+            return tex === span.value || tex.indexOf(m.text) >= 0;
+          }) || maths[0];
+        }
+        results.push({ match: m, range: null, element: fb || view || el });
+        continue;
+      }
+      var chosen = null;
+      if (visCursor < visMatches.length) {
+        chosen = visMatches[visCursor];
+        usedVis.add(visCursor);
+        visCursor++;
+      }
+      var r = chosen ? rangeFromSpan(map, chosen.offset, chosen.offset + chosen.length) : null;
+      results.push({ match: m, range: r, element: r ? null : (view || el) });
+    }
+
+    for (var u = 0; u < visMatches.length; u++) {
+      if (!usedVis.has(u)) {
+        var extra = rangeFromSpan(map, visMatches[u].offset, visMatches[u].offset + visMatches[u].length);
+        if (extra) extraRanges.push(extra);
+      }
+    }
+    return { results: results, extraRanges: extraRanges };
+  }
+
+  /* ====================================================================== *
+   * FindReplace Controller
+   * ====================================================================== */
+  function FindReplace(app) {
+    this.app = app;
+    this.matches = [];
+    this.byBlock = new Map();
+    this.matchPos = -1;
+    this.caseSensitive = false;
+    this.wholeWord = false;
+    this.useRegex = false;
+    this.matcher = { empty: true };
+    this.done = true;
+    this.composing = false;
+    this.activeTarget = null;
+    this._token = 0;
+    this._debounceT = null;
+    this._editRefindT = null;
+    this._suppressEditRefind = false;
+    this._activeEl = null;
+    this._supportsHighlight = !!(global.CSS && global.CSS.highlights && typeof global.Highlight === 'function');
+  }
+
+  FindReplace.prototype.bind = function () {
+    var self = this;
+    var d = this.app.dom;
+    var bar = d.findbar;
+    var inp = d.findInput;
+    var rep = d.replaceInput;
+    if (!bar || !inp) return;
+
+    // Keep text input focus when clicking findbar action buttons (prev/next/options/replace)
+    bar.addEventListener('mousedown', function (e) {
+      if (e.target.closest('button')) e.preventDefault();
+    });
+
+    inp.addEventListener('compositionstart', function () {
+      self.composing = true;
+      clearTimeout(self._debounceT);
+    });
+    inp.addEventListener('compositionend', function () {
+      self.composing = false;
+      self.scheduleFind(0);
+    });
+    inp.addEventListener('input', function () {
+      if (self.composing) return;
+      self.scheduleFind(110);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.isComposing || self.composing) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (self._debounceT) {
+          clearTimeout(self._debounceT);
+          self._debounceT = null;
+          self.runFind(inp.value, { jump: true });
+          return;
+        }
+        if (e.shiftKey) self.findPrev();
+        else self.findNext();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        self.close();
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        var k = (e.key || '').toLowerCase();
+        if (k === 'c') { e.preventDefault(); self.toggleCase(); }
+        else if (k === 'w') { e.preventDefault(); self.toggleWord(); }
+        else if (k === 'r') { e.preventDefault(); self.toggleRegex(); }
+      }
+    });
+
+    if (rep) {
+      rep.addEventListener('compositionstart', function () { self.composing = true; });
+      rep.addEventListener('compositionend', function () { self.composing = false; });
+      rep.addEventListener('keydown', function (e) {
+        if (e.isComposing || self.composing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (e.ctrlKey || e.metaKey) self.replaceAll();
+          else self.replaceOne();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          self.close();
+        } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+          var k = (e.key || '').toLowerCase();
+          if (k === 'c') { e.preventDefault(); self.toggleCase(); }
+          else if (k === 'w') { e.preventDefault(); self.toggleWord(); }
+          else if (k === 'r') { e.preventDefault(); self.toggleRegex(); }
+        }
+      });
+    }
+  };
+
+  FindReplace.prototype.isOpen = function () {
+    return !!(this.app.dom.findbar && !this.app.dom.findbar.classList.contains('hidden'));
+  };
+
+  FindReplace.prototype.isReplaceOpen = function () {
+    return !!(this.app.dom.replaceRow && !this.app.dom.replaceRow.classList.contains('hidden'));
+  };
+
+  FindReplace.prototype._syncAppState = function () {
+    var app = this.app;
+    app.matches = this.matches;
+    app.matchPos = this.matchPos;
+    app.findCase = this.caseSensitive;
+    app.findWord = this.wholeWord;
+    app.findRegex = this.useRegex;
+    app._findDone = this.done;
+  };
+
+  FindReplace.prototype.scheduleFind = function (delay) {
+    var self = this;
+    clearTimeout(this._debounceT);
+    var q = this.app.dom.findInput.value;
+    if (!delay) {
+      this._debounceT = null;
+      this.runFind(q, { jump: true });
+      return;
+    }
+    this._debounceT = setTimeout(function () {
+      self._debounceT = null;
+      if (!self.composing) self.runFind(self.app.dom.findInput.value, { jump: true });
+    }, delay);
+  };
+
+  FindReplace.prototype.onDocumentEdit = function () {
+    this._token++;
+    if (this._suppressEditRefind || !this.isOpen() || this.composing) return;
+    var self = this;
+    clearTimeout(this._editRefindT);
+    this._editRefindT = setTimeout(function () {
+      if (!self.isOpen() || self.composing) return;
+      self.runFind(self.app.dom.findInput.value, { jump: false });
+    }, 180);
+  };
+
+  FindReplace.prototype.onDocumentReset = function () {
+    clearTimeout(this._debounceT);
+    clearTimeout(this._editRefindT);
+    this._token++;
+    this.matches = [];
+    this.byBlock = new Map();
+    this.matchPos = -1;
+    this.activeTarget = null;
+    this.clearHighlights();
+    this._syncAppState();
+  };
+
+  FindReplace.prototype.open = function (withReplace) {
+    var app = this.app, d = app.dom;
+    if (app.editor && app.editor.isEditing() && !app.editor.commit(false)) return;
+    app.closeMenus();
+    d.settings.classList.add('hidden');
+    d.findbar.classList.remove('hidden');
+    if (withReplace) this.setReplaceRowVisible(true);
+    else this.syncReplaceToggle();
+
+    // Seed search box from non-multiline editor selection when opening from the document
+    var active = document.activeElement;
+    var fromBar = active === d.findInput || active === d.replaceInput;
+    if (!fromBar) {
+      var sel = global.getSelection();
+      if (sel && !sel.isCollapsed) {
+        var selText = sel.toString();
+        if (selText.trim() && selText.indexOf('\n') < 0 && selText.length <= 200) {
+          d.findInput.value = selText;
+        }
+      }
+    }
+
+    app.updateChrome();
+    if (withReplace && d.findInput.value) {
+      d.replaceInput.focus();
+      d.replaceInput.select();
+    } else {
+      d.findInput.focus();
+      d.findInput.select();
+    }
+    if (d.findInput.value) this.runFind(d.findInput.value, { jump: true });
+    else {
+      this.matches = [];
+      this.byBlock = new Map();
+      this.matchPos = -1;
+      this.clearHighlights();
+      this.updateUI(true);
+    }
+  };
+
+  FindReplace.prototype.setReplaceRowVisible = function (visible) {
+    var d = this.app.dom;
+    if (!d.replaceRow) return;
+    d.replaceRow.classList.toggle('hidden', !visible);
+    this.syncReplaceToggle();
+  };
+
+  FindReplace.prototype.syncReplaceToggle = function () {
+    var d = this.app.dom;
+    var expanded = this.isReplaceOpen();
+    if (d.btnFindExpand) {
+      d.btnFindExpand.classList.toggle('active', expanded);
+      d.btnFindExpand.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      d.btnFindExpand.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+    }
+    if (d.btnReplace) {
+      var active = this.isOpen() && expanded;
+      d.btnReplace.classList.toggle('active', active);
+      d.btnReplace.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  };
+
+  FindReplace.prototype.toggleReplaceRow = function () {
+    var next = !this.isReplaceOpen();
+    this.setReplaceRowVisible(next);
+    if (next && this.app.dom.replaceInput) {
+      this.app.dom.replaceInput.focus();
+      this.app.dom.replaceInput.select();
+    }
+  };
+
+  FindReplace.prototype.toggleCase = function () {
+    this.caseSensitive = !this.caseSensitive;
+    var btn = this.app.dom.btnFindCase;
+    if (btn) {
+      btn.classList.toggle('active', this.caseSensitive);
+      btn.setAttribute('aria-pressed', this.caseSensitive ? 'true' : 'false');
+    }
+    this._syncAppState();
+    if (this.app.dom.findInput.value) this.runFind(this.app.dom.findInput.value, { jump: true });
+  };
+
+  FindReplace.prototype.toggleWord = function () {
+    this.wholeWord = !this.wholeWord;
+    var btn = this.app.dom.btnFindWord;
+    if (btn) {
+      btn.classList.toggle('active', this.wholeWord);
+      btn.setAttribute('aria-pressed', this.wholeWord ? 'true' : 'false');
+    }
+    this._syncAppState();
+    if (this.app.dom.findInput.value) this.runFind(this.app.dom.findInput.value, { jump: true });
+  };
+
+  FindReplace.prototype.toggleRegex = function () {
+    this.useRegex = !this.useRegex;
+    var btn = this.app.dom.btnFindRegex;
+    if (btn) {
+      btn.classList.toggle('active', this.useRegex);
+      btn.setAttribute('aria-pressed', this.useRegex ? 'true' : 'false');
+    }
+    this._syncAppState();
+    if (this.app.dom.findInput.value) this.runFind(this.app.dom.findInput.value, { jump: true });
+  };
+
+  FindReplace.prototype.close = function () {
+    var app = this.app, d = app.dom;
+    clearTimeout(this._debounceT);
+    clearTimeout(this._editRefindT);
+    this._debounceT = null;
+    this._token++;
+    this.composing = false;
+    d.findbar.classList.add('hidden');
+    d.findbar.classList.remove('no-results');
+    this.matches = [];
+    this.byBlock = new Map();
+    this.matchPos = -1;
+    this.activeTarget = null;
+    this.clearHighlights();
+    this._syncAppState();
+    this.syncReplaceToggle();
+    app.updateChrome();
+
+    var el = app.editor ? app.virt.nodes.get(app.editor.editing) : null;
+    var target = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-math-area') || el.querySelector('.mf-src') || el.querySelector('.mf-view'));
+    if (target) target.focus({ preventScroll: true });
+  };
+
+  FindReplace.prototype.updateUI = function (done) {
+    var d = this.app.dom;
+    var q = d.findInput.value;
+    var count = this.matches.length;
+    var invalid = !!(this.matcher && this.matcher.error);
+    this.done = done;
+    this._syncAppState();
+
+    if (invalid) {
+      d.findCount.textContent = '正则无效';
+      d.findbar.classList.add('no-results');
+    } else {
+      d.findCount.textContent = count
+        ? ((this.matchPos >= 0 ? this.matchPos + 1 : 0) + ' / ' + count + (done ? '' : '…'))
+        : (q ? (done ? '无结果' : '查找中…') : '0 / 0');
+      d.findbar.classList.toggle('no-results', !!q && done && !count);
+    }
+
+    var noNav = !count || invalid;
+    if (d.findPrev) d.findPrev.disabled = noNav;
+    if (d.findNext) d.findNext.disabled = noNav;
+    if (d.btnReplaceOne) d.btnReplaceOne.disabled = noNav;
+    if (d.btnReplaceAll) d.btnReplaceAll.disabled = noNav;
+  };
+
+  FindReplace.prototype.runFind = function (q, opts) {
+    opts = opts || {};
+    var self = this;
+    var app = this.app;
+    var token = ++this._token;
+    clearTimeout(this._debounceT);
+    clearTimeout(this._editRefindT);
+    this._debounceT = null;
+
+    var query = q == null ? '' : String(q);
+    var matcher = compileMatcher(query, {
+      caseSensitive: this.caseSensitive,
+      wholeWord: this.wholeWord,
+      regex: this.useRegex
+    });
+    this.matcher = matcher;
+    this.matches = [];
+    this.byBlock = new Map();
+    this.matchPos = -1;
+    this.activeTarget = null;
+
+    if (matcher.empty || matcher.error) {
+      this.clearHighlights();
+      this.updateUI(true);
+      return;
+    }
+
+    var blocks = app.blocks;
+    var li = app.li;
+    var matches = this.matches;
+    var byBlock = this.byBlock;
+    var jump = opts.jump !== false;
+    var anchor = opts.anchor || null;
+    if (!anchor && jump && app.virt && blocks.length) {
+      anchor = { idx: app.virt.visibleRange().first, offset: 0 };
+    }
+
+    function scanRange(start, end) {
+      for (var i = start; i < end; i++) {
+        var b = blocks[i];
+        if (!b || b.type === 'blank' || b.empty) continue;
+        var rawSrc = MF.blockText(li, b);
+        var found = findInText(rawSrc, matcher);
+        if (!found.length) continue;
+        var list = [];
+        for (var j = 0; j < found.length; j++) {
+          var item = {
+            idx: i,
+            blockId: b.id,
+            offset: found[j].offset,
+            length: found[j].length,
+            text: found[j].text,
+            occurrence: found[j].occurrence
+          };
+          matches.push(item);
+          list.push(item);
+        }
+        byBlock.set(i, list);
+      }
+    }
+
+    function finish() {
+      if (token !== self._token || app.blocks !== blocks) return;
+      if (matches.length) {
+        var resolvedAnchor = anchor;
+        if (resolvedAnchor && resolvedAnchor.blockId != null) {
+          var bIdx = app.indexOfId(resolvedAnchor.blockId);
+          resolvedAnchor = bIdx >= 0 ? { idx: bIdx, offset: resolvedAnchor.offset || 0 } : { idx: 0, offset: 0 };
+        }
+        self.matchPos = pickInitialMatch(matches, resolvedAnchor);
+      } else {
+        self.matchPos = -1;
+      }
+      self.updateUI(true);
+      if (jump && self.matchPos >= 0) {
+        self.gotoMatch();
+      } else {
+        self.paintHighlights();
+      }
+    }
+
+    if (opts.sync || blocks.length <= SYNC_BLOCK_LIMIT) {
+      scanRange(0, blocks.length);
+      finish();
+      return;
+    }
+
+    this.updateUI(false);
+    var idx = 0;
+    function step() {
+      if (token !== self._token || app.blocks !== blocks || app.dom.findInput.value !== query) return;
+      var end = Math.min(blocks.length, idx + CHUNK_BLOCKS);
+      scanRange(idx, end);
+      idx = end;
+      if (idx < blocks.length) {
+        self.updateUI(false);
+        self.paintHighlights();
+        setTimeout(step, 0);
+      } else {
+        finish();
+      }
+    }
+    step();
+  };
+
+  FindReplace.prototype.findNext = function () {
+    if (!this.matches.length) return;
+    this.matchPos = (this.matchPos + 1) % this.matches.length;
+    this.gotoMatch();
+  };
+
+  FindReplace.prototype.findPrev = function () {
+    if (!this.matches.length) return;
+    this.matchPos = (this.matchPos - 1 + this.matches.length) % this.matches.length;
+    this.gotoMatch();
+  };
+
+  FindReplace.prototype.gotoMatch = function () {
+    var app = this.app;
+    var match = this.matches[this.matchPos];
+    if (!match) return;
+    var idx = match.idx;
+
+    // Commit edits in another block without letting reportEdit overwrite our navigation
+    if (app.editor && app.editor.isEditing() && app.editor.editing !== idx) {
+      this._suppressEditRefind = true;
+      try { app.editor.commit(false); } finally { this._suppressEditRefind = false; }
+      if (match.blockId != null) {
+        var mapped = app.indexOfId(match.blockId);
+        if (mapped >= 0) idx = match.idx = mapped;
+      }
+    }
+    if (app.editor) app.editor.lastIndex = idx;
+
+    this.updateUI(this.done);
+
+    // 1. Convergent scroll to mount & measure target block reliably
+    var el = app.virt.scrollToIndex(idx, 'center');
+
+    // 2. Auto-expand collapsed frontmatter <details> if active match lives inside it
+    var block = app.blocks[idx];
+    if (el && block && block.type === 'frontmatter' && app.mode !== 'source') {
+      var details = el.querySelector('details.mf-frontmatter');
+      if (details && !details.open) {
+        details.open = true;
+        app.virt.invalidate(idx);
+        app.virt.scrollToIndex(idx, 'center');
+      }
+    }
+
+    // 3. Paint all visible matches + active match (zero selection / focus disruption)
+    this.paintHighlights();
+
+    // 4. Fine-tune scroll directly to the exact match line inside tall/wide blocks
+    if (this.activeTarget) {
+      this.scrollTargetIntoView(this.activeTarget);
+    }
+  };
+
+  FindReplace.prototype.scrollTargetIntoView = function (target) {
+    var app = this.app;
+    var scroller = app.dom.scroller;
+    if (!scroller || !target) return;
+    var rect = null;
+    if (target.range) {
+      var rects = target.range.getClientRects();
+      rect = rects.length ? rects[0] : target.range.getBoundingClientRect();
+    } else if (target.element && target.element.getBoundingClientRect) {
+      rect = target.element.getBoundingClientRect();
+    }
+    if (!rect || (!rect.width && !rect.height)) return;
+
+    var sRect = scroller.getBoundingClientRect();
+    var targetY = sRect.top + sRect.height * 0.42;
+    var matchCenterY = rect.top + rect.height / 2;
+    var deltaY = matchCenterY - targetY;
+
+    // Scroll vertically whenever match is outside comfortable central zone or obstructed by findbar
+    var topSafe = sRect.top + 88;
+    var bottomSafe = sRect.bottom - 72;
+    if (rect.top < topSafe || rect.bottom > bottomSafe || Math.abs(deltaY) > sRect.height * 0.28) {
+      var nextTop = Math.max(0, scroller.scrollTop + deltaY);
+      if (Math.abs(nextTop - scroller.scrollTop) > 1) {
+        scroller.scrollTop = nextTop;
+        app.virt.render(true, true);
+        this.paintHighlights();
+      }
+    }
+
+    // Scroll horizontally inside wide code blocks / tables if needed
+    var node = target.range
+      ? (target.range.startContainer.nodeType === 1 ? target.range.startContainer : target.range.startContainer.parentElement)
+      : target.element;
+    var hWrap = node && node.closest ? node.closest('.mf-pre, .mf-table-wrap') : null;
+    if (hWrap && hWrap.scrollWidth > hWrap.clientWidth) {
+      var wRect = hWrap.getBoundingClientRect();
+      if (rect.left < wRect.left + 16 || rect.right > wRect.right - 16) {
+        var deltaX = (rect.left + rect.width / 2) - (wRect.left + wRect.width / 2);
+        hWrap.scrollLeft = Math.max(0, hWrap.scrollLeft + deltaX);
+      }
+    }
+  };
+
+  FindReplace.prototype.clearHighlights = function () {
+    if (this._supportsHighlight) {
+      try {
+        global.CSS.highlights.delete('mf-find-match');
+        global.CSS.highlights.delete('mf-find-active');
+      } catch (_) {}
+    }
+    if (this._activeEl) {
+      this._activeEl.classList.remove('mf-find-el-active');
+      this._activeEl = null;
+    }
+  };
+
+  FindReplace.prototype.paintHighlights = function () {
+    if (!this.isOpen() || !this.matches.length || !this.matcher || this.matcher.empty || this.matcher.error) {
+      this.clearHighlights();
+      this.activeTarget = null;
+      return;
+    }
+    var app = this.app;
+    var activeMatch = this.matchPos >= 0 ? this.matches[this.matchPos] : null;
+    var passiveRanges = [];
+    var activeRange = null;
+    var activeEl = null;
+    var activeTarget = null;
+
+    var self = this;
+    app.virt.nodes.forEach(function (el, idx) {
+      var blockMatches = self.byBlock.get(idx);
+      if (!blockMatches || !blockMatches.length) return;
+      var block = app.blocks[idx];
+      if (!block) return;
+      var rawSrc = MF.blockText(app.li, block);
+      var resolved = resolveBlockMatches(el, block, rawSrc, blockMatches, app.mode, self.matcher);
+      for (var i = 0; i < resolved.results.length; i++) {
+        var r = resolved.results[i];
+        var isActive = activeMatch && r.match === activeMatch;
+        if (isActive) {
+          activeTarget = { idx: idx, match: r.match, range: r.range, element: r.element };
+          if (r.range) activeRange = r.range;
+          else activeEl = r.element || el;
+        } else if (r.range) {
+          passiveRanges.push(r.range);
+        }
+      }
+      for (var j = 0; j < resolved.extraRanges.length; j++) {
+        passiveRanges.push(resolved.extraRanges[j]);
+      }
+    });
+
+    this.activeTarget = activeTarget;
+
+    if (this._activeEl && this._activeEl !== activeEl) {
+      this._activeEl.classList.remove('mf-find-el-active');
+      this._activeEl = null;
+    }
+    if (activeEl) {
+      activeEl.classList.add('mf-find-el-active');
+      this._activeEl = activeEl;
+    }
+
+    if (this._supportsHighlight) {
+      try {
+        if (passiveRanges.length) {
+          global.CSS.highlights.set('mf-find-match', new global.Highlight(...passiveRanges));
+        } else {
+          global.CSS.highlights.delete('mf-find-match');
+        }
+        if (activeRange) {
+          global.CSS.highlights.set('mf-find-active', new global.Highlight(activeRange));
+        } else {
+          global.CSS.highlights.delete('mf-find-active');
+        }
+      } catch (_) {}
+    } else if (activeTarget && !activeEl && activeTarget.range) {
+      var fallbackNode = activeTarget.range.startContainer;
+      var fallbackHost = fallbackNode && (fallbackNode.nodeType === 1 ? fallbackNode : fallbackNode.parentElement);
+      if (fallbackHost) {
+        fallbackHost.classList.add('mf-find-el-active');
+        this._activeEl = fallbackHost;
+      }
+    }
+  };
+
+  FindReplace.prototype.replaceOne = function () {
+    var app = this.app, d = app.dom;
+    var q = d.findInput.value;
+    if (!q) return false;
+    if (this._debounceT || (!this.matches.length && !this.done)) {
+      this.runFind(q, { jump: false, sync: true });
+    }
+    if (!this.matches.length || (this.matcher && this.matcher.error)) return false;
+    if (this.matchPos < 0) this.matchPos = 0;
+
+    var match = this.matches[this.matchPos];
+    if (!match) return false;
+    if (app.editor && app.editor.isEditing()) {
+      this._suppressEditRefind = true;
+      var okCommit;
+      try { okCommit = app.editor.commit(false); } finally { this._suppressEditRefind = false; }
+      if (!okCommit) return false;
+    }
+
+    var idx = match.blockId != null ? app.indexOfId(match.blockId) : match.idx;
+    if (idx < 0) idx = match.idx;
+    var b = app.blocks[idx];
+    if (!b) return false;
+
+    var oldRaw = MF.blockText(app.li, b);
+    var rep = d.replaceInput ? (d.replaceInput.value || '') : '';
+    var replacement = expandReplacement(oldRaw, match, rep, this.matcher);
+    var newRaw = oldRaw.slice(0, match.offset) + replacement + oldRaw.slice(match.offset + match.length);
+    var anchor = { blockId: b.id, offset: match.offset + replacement.length };
+
+    this._suppressEditRefind = true;
+    try {
+      app.applyEdit(idx, newRaw);
+    } finally {
+      this._suppressEditRefind = false;
+    }
+
+    this.runFind(q, { jump: true, anchor: anchor });
+    return true;
+  };
+
+  FindReplace.prototype.replaceAll = function () {
+    var app = this.app, d = app.dom;
+    var q = d.findInput.value;
+    if (!q) return 0;
+
+    var matcher = compileMatcher(q, {
+      caseSensitive: this.caseSensitive,
+      wholeWord: this.wholeWord,
+      regex: this.useRegex
+    });
+    this.matcher = matcher;
+    if (matcher.error) {
+      this.updateUI(true);
+      app.toast('正则表达式无效：' + matcher.error, 'error');
+      return 0;
+    }
+    if (matcher.empty) return 0;
+
+    if (app.editor && app.editor.isEditing()) {
+      this._suppressEditRefind = true;
+      var okCommit;
+      try { okCommit = app.editor.commit(false); } finally { this._suppressEditRefind = false; }
+      if (!okCommit) return 0;
+    }
+
+    var rep = d.replaceInput ? (d.replaceInput.value || '') : '';
+    var beforeRevision = app._revision;
+    var savedScroll = app.dom.scroller ? app.dom.scroller.scrollTop : 0;
+    var batch = [];
+    var totalReplaced = 0;
+
+    for (var i = 0; i < app.blocks.length; i++) {
+      var b = app.blocks[i];
+      if (!b || b.type === 'blank' || b.empty) continue;
+      var raw = MF.blockText(app.li, b);
+      var res = replaceAllInText(raw, rep, matcher);
+      if (!res.count) continue;
+      totalReplaced += res.count;
+      var anchorId = b.id;
+      var nb = app._replaceRange(i, 1, res.text, true);
+      if (nb) {
+        batch.push({ id: anchorId, before: raw, after: res.text, beforeCount: 1, afterCount: nb.length });
+        i += nb.length - 1;
+      }
+    }
+
+    if (!batch.length) {
+      app.toast('未找到可替换的内容');
+      return 0;
+    }
+
+    // Single batched virtualizer refresh + scroll preservation (fast even on 10MB+ docs)
+    app.virt.setDocument(app.li, app.blocks);
+    if (app.dom.scroller) {
+      app.dom.scroller.scrollTop = Math.min(savedScroll, Math.max(0, app.virt.heights.total - app.dom.scroller.clientHeight));
+      app.virt.render(true, true);
+    }
+
+    var afterRevision = ++app._changeSeq;
+    app._revision = afterRevision;
+    app.undoStack.push({ batch: batch, beforeRevision: beforeRevision, afterRevision: afterRevision });
+    if (app.undoStack.length > 300) app.undoStack.shift();
+    app.redoStack.length = 0;
+    app.syncDirty();
+    app._outlineClean = false;
+
+    this._suppressEditRefind = true;
+    try {
+      app.reportEdit(0);
+    } finally {
+      this._suppressEditRefind = false;
+    }
+
+    this.runFind(q, { jump: false });
+    app.toast('已全部替换 ' + totalReplaced + ' 处');
+    return totalReplaced;
+  };
+
+  // Expose pure helpers for unit testing
+  FindReplace.compileMatcher = compileMatcher;
+  FindReplace.findInText = findInText;
+  FindReplace.expandReplacement = expandReplacement;
+  FindReplace.replaceAllInText = replaceAllInText;
+  FindReplace.pickInitialMatch = pickInitialMatch;
+  FindReplace.hiddenMarkdownSpans = hiddenMarkdownSpans;
+
+  MF.FindReplace = FindReplace;
+})(typeof window !== 'undefined' ? window : globalThis);

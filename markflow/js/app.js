@@ -60,8 +60,8 @@
       items: [
         { label: '撤销（含跨块拆分/合并/全篇替换）', keys: ['Ctrl', 'Z'] },
         { label: '重做', keys: ['Ctrl', 'Shift', 'Z'], altKeys: ['Ctrl', 'Y'] },
-        { label: '查找文本（支持正则 .* 与大小写 Aa）', keys: ['Ctrl', 'F'] },
-        { label: '查找并替换（支持正则捕获组 $1）', keys: ['Ctrl', 'H'] },
+        { label: '查找文本（大小写 Alt+C · 全字 Alt+W · 正则 Alt+R）', keys: ['Ctrl', 'F'] },
+        { label: '查找并替换（Enter 替换单处 · Ctrl+Enter 全部替换）', keys: ['Ctrl', 'H'] },
         { label: '跳至下一处 / 上一处匹配', keys: ['F3'], altKeys: ['Shift', 'F3'] },
         { label: '复制选区为 Markdown 源码', keys: ['Ctrl', 'Shift', 'C'] },
         { label: '粘贴为纯文本', keys: ['Ctrl', 'Shift', 'V'] },
@@ -184,7 +184,9 @@
     this.matches = [];
     this.matchPos = -1;
     this.findCase = false;
+    this.findWord = false;
     this.findRegex = false;
+    this.finder = null;
     this._nativePrompt = global.prompt;
     this.outline = [];
     this.outlineQuery = '';
@@ -212,8 +214,10 @@
     d.tabOutline = byId('tab-btn-outline'); d.tabFiles = byId('tab-btn-files');
     d.folderName = byId('folder-name'); d.filesFilter = byId('files-filter'); d.filesList = byId('files-list');
     d.findbar = byId('findbar'); d.findInput = byId('find-input'); d.findCount = byId('find-count');
-    d.replaceRow = byId('replace-row'); d.replaceInput = byId('replace-input'); d.btnFindCase = byId('btn-find-case');
-    d.btnFindRegex = byId('btn-find-regex');
+    d.replaceRow = byId('replace-row'); d.replaceInput = byId('replace-input');
+    d.btnFindExpand = byId('btn-find-expand'); d.btnFindCase = byId('btn-find-case');
+    d.btnFindWord = byId('btn-find-word'); d.btnFindRegex = byId('btn-find-regex');
+    d.btnReplaceOne = byId('btn-replace-one'); d.btnReplaceAll = byId('btn-replace-all');
     d.settings = byId('settings'); d.toast = byId('toast');
     d.floatBar = byId('float-bar'); d.ctxMenu = byId('ctx-menu'); d.statsPopover = byId('stats-popover');
     d.helpModal = byId('help-modal'); d.helpFilter = byId('help-filter'); d.helpBody = byId('help-body');
@@ -221,7 +225,7 @@
     d.stBlocks = byId('st-blocks'); d.stChars = byId('st-chars'); d.stWords = byId('st-words');
     d.stRead = byId('st-read'); d.stScroll = byId('st-scroll'); d.dirtyDot = byId('dirty-dot');
     d.btnSource = byId('btn-source'); d.recentWrap = byId('recent-wrap'); d.recentList = byId('recent-list');
-    d.btnUndo = byId('btn-undo'); d.btnRedo = byId('btn-redo'); d.btnFind = byId('btn-find');
+    d.btnUndo = byId('btn-undo'); d.btnRedo = byId('btn-redo'); d.btnFind = byId('btn-find'); d.btnReplace = byId('btn-replace');
     d.btnOutline = byId('btn-outline'); d.btnTheme = byId('btn-theme'); d.btnSettings = byId('btn-settings');
     d.btnSave = byId('btn-save');
     d.findPrev = d.findbar.querySelector('[data-act="findPrev"]');
@@ -237,9 +241,11 @@
       estimate: function (b, k) { return self.estimate(b, k); },
       create: function (b, i, el) { self.createBlock(b, i, el); },
       onRange: function (first) { self.updateScrollStatus(); self.updateOutlineActive(first); },
+      onRender: function () { if (self.finder && self.finder.isOpen()) self.finder.paintHighlights(); },
       overscanTop: 8, overscanBottom: 12
     });
     this.editor = new MF.Editor(this);
+    this.finder = new MF.FindReplace(this);
 
     this.bindDialog(); this.bindHelp(); this.bindToolbar(); this.bindMenus(); this.bindContextMenu();
     this.bindKeys(); this.bindDrop(); this.bindFind(); this.bindSidebar(); this.bindZoom();
@@ -401,7 +407,8 @@
       this.dirty = false; this.undoStack = []; this.redoStack = [];
       this._revision = this._savedRevision = this._changeSeq = 0;
       this._countsReady = false;
-      this.matches = []; this.matchPos = -1; this._findToken++;
+      if (this.finder) this.finder.onDocumentReset();
+      else { this.matches = []; this.matchPos = -1; }
       this.editor.lastIndex = -1;
       this._lastOpenMs = performance.now() - t0;
       this.dom.scroller.scrollTop = 0;
@@ -644,7 +651,7 @@
     return { chars: chars, words: words, hasHeading: hasHeading };
   };
 
-  App.prototype._replaceBlocks = function (idx, count, insertedBlocks) {
+  App.prototype._replaceBlocks = function (idx, count, insertedBlocks, silent) {
     var oldFirst = this.blocks[idx];
     if (!oldFirst || count < 1) return null;
     var nb = insertedBlocks.slice();
@@ -693,17 +700,19 @@
       this._outlineClean = !anyHeading && delta === 0;
     }
 
-    if (this.virt.replaceRange) this.virt.replaceRange(this.blocks, idx, count, nb);
-    else this.virt.setDocument(this.li, this.blocks);
+    if (!silent) {
+      if (this.virt.replaceRange) this.virt.replaceRange(this.blocks, idx, count, nb);
+      else this.virt.setDocument(this.li, this.blocks);
+    }
     return nb;
   };
 
-  App.prototype._replaceRange = function (idx, count, newRaw) {
+  App.prototype._replaceRange = function (idx, count, newRaw, silent) {
     var old = this.blocks[idx]; if (!old || count < 1) return null;
     if (count === 1 && !old.empty && MF.blockText(this.li, old) === newRaw) return [old];
     var nb = newRaw === '' ? [this._makeEmptyParagraph(old.start)] : MF.relex(newRaw, old.start);
     if (!nb.length) nb = [this._makeBlankBlock(old.start)];
-    return this._replaceBlocks(idx, count, nb);
+    return this._replaceBlocks(idx, count, nb, silent);
   };
 
   App.prototype._recordAndFinish = function (anchorId, beforeRaw, afterRaw, beforeCount, afterCount, beforeRevision, idx) {
@@ -833,11 +842,7 @@
     else this.scheduleCounts();
     if (!this._outlineClean) this.scheduleOutline();
     this._outlineClean = false;
-    this._findToken++;
-    if (!this.dom.findbar.classList.contains('hidden')) {
-      var self = this; clearTimeout(this._findEditT);
-      this._findEditT = setTimeout(function () { self.runFind(self.dom.findInput.value); }, 200);
-    }
+    if (this.finder) this.finder.onDocumentEdit();
     this.scheduleAutoSave();
   };
 
@@ -856,10 +861,16 @@
     if (this.editor.isEditing()) return this.editor.nativeHistory('undo');
     var op = this.undoStack.pop(); if (!op) return false;
     if (op.batch) {
+      var savedY = this.dom.scroller ? this.dom.scroller.scrollTop : 0;
       for (var b = op.batch.length - 1; b >= 0; b--) {
         var sub = op.batch[b];
         var sIdx = this.indexOfId(sub.id);
-        if (sIdx >= 0) this._replaceRange(sIdx, sub.afterCount, sub.before);
+        if (sIdx >= 0) this._replaceRange(sIdx, sub.afterCount, sub.before, true);
+      }
+      this.virt.setDocument(this.li, this.blocks);
+      if (this.dom.scroller) {
+        this.dom.scroller.scrollTop = Math.min(savedY, Math.max(0, this.virt.heights.total - this.dom.scroller.clientHeight));
+        this.virt.render(true, true);
       }
       this._revision = op.beforeRevision; this.redoStack.push(op); this.syncDirty();
       this._outlineClean = false; this.reportEdit(0); this.updateChrome();
@@ -875,10 +886,16 @@
     if (this.editor.isEditing()) return this.editor.nativeHistory('redo');
     var op = this.redoStack.pop(); if (!op) return false;
     if (op.batch) {
+      var savedY2 = this.dom.scroller ? this.dom.scroller.scrollTop : 0;
       for (var b = 0; b < op.batch.length; b++) {
         var sub = op.batch[b];
         var sIdx = this.indexOfId(sub.id);
-        if (sIdx >= 0) this._replaceRange(sIdx, sub.beforeCount, sub.after);
+        if (sIdx >= 0) this._replaceRange(sIdx, sub.beforeCount, sub.after, true);
+      }
+      this.virt.setDocument(this.li, this.blocks);
+      if (this.dom.scroller) {
+        this.dom.scroller.scrollTop = Math.min(savedY2, Math.max(0, this.virt.heights.total - this.dom.scroller.clientHeight));
+        this.virt.render(true, true);
       }
       this._revision = op.afterRevision; this.undoStack.push(op); this.syncDirty();
       this._outlineClean = false; this.reportEdit(0); this.updateChrome();
@@ -1318,6 +1335,7 @@
     var states = [
       [d.btnSource, this.mode === 'source'],
       [d.btnFind, !d.findbar.classList.contains('hidden')],
+      [d.btnReplace, !d.findbar.classList.contains('hidden') && d.replaceRow && !d.replaceRow.classList.contains('hidden')],
       [d.btnOutline, sidebarOpen],
       [d.btnSettings, !d.settings.classList.contains('hidden')],
       [byId('st-btn-sidebar'), sidebarOpen],
@@ -1336,230 +1354,25 @@
     d.btnTheme.title = '主题：' + this.themeName(this.settings.theme) + ' · 点击选择 (Ctrl+Shift+L)';
   };
 
-  /* ---------------- find & replace ---------------- */
-  App.prototype.bindFind = function () {
-    var self = this, inp = this.dom.findInput, rep = this.dom.replaceInput;
-    inp.addEventListener('input', function () { clearTimeout(self._findT); var v = inp.value; self._findT = setTimeout(function () { self.runFind(v); }, 160); });
-    inp.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) self.findPrev(); else self.findNext(); }
-      else if (e.key === 'Escape') { e.preventDefault(); self.closeFind(); }
-    });
-    if (rep) {
-      rep.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); if (e.ctrlKey || e.metaKey) self.replaceAll(); else self.replaceOne(); }
-        else if (e.key === 'Escape') { e.preventDefault(); self.closeFind(); }
-      });
-    }
-  };
-
-  App.prototype.openFind = function (withReplace) {
-    if (this.editor.isEditing() && !this.editor.commit(false)) return;
-    this.closeMenus(); this.dom.settings.classList.add('hidden');
-    this.dom.findbar.classList.remove('hidden');
-    if (withReplace) this.dom.replaceRow.classList.remove('hidden');
-    var sel = global.getSelection();
-    if (sel && !sel.isCollapsed && sel.toString().trim() && sel.toString().indexOf('\n') < 0) {
-      this.dom.findInput.value = sel.toString();
-    }
-    this.updateChrome();
-    if (withReplace && this.dom.findInput.value) {
-      this.dom.replaceInput.focus(); this.dom.replaceInput.select();
-    } else {
-      this.dom.findInput.focus(); this.dom.findInput.select();
-    }
-    if (this.dom.findInput.value) this.runFind(this.dom.findInput.value); else this.updateFindState(true);
-  };
-
-  App.prototype.toggleReplaceRow = function () {
-    this.dom.replaceRow.classList.toggle('hidden');
-    if (!this.dom.replaceRow.classList.contains('hidden')) this.dom.replaceInput.focus();
-  };
-
-  App.prototype.toggleFindCase = function () {
-    this.findCase = !this.findCase;
-    this.dom.btnFindCase.classList.toggle('active', this.findCase);
-    this.dom.btnFindCase.setAttribute('aria-pressed', this.findCase ? 'true' : 'false');
-    if (this.dom.findInput.value) this.runFind(this.dom.findInput.value);
-  };
-
-  App.prototype.toggleFindRegex = function () {
-    this.findRegex = !this.findRegex;
-    if (this.dom.btnFindRegex) {
-      this.dom.btnFindRegex.classList.toggle('active', this.findRegex);
-      this.dom.btnFindRegex.setAttribute('aria-pressed', this.findRegex ? 'true' : 'false');
-    }
-    if (this.dom.findInput.value) this.runFind(this.dom.findInput.value);
-  };
-
-  App.prototype.closeFind = function () {
-    this.dom.findbar.classList.add('hidden'); this.dom.findbar.classList.remove('no-results');
-    this.matches = []; this.matchPos = -1; this._findToken++; this.updateChrome();
-    var el = this.editor ? this.virt.nodes.get(this.editor.editing) : null;
-    var target = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-src') || el.querySelector('.mf-view'));
-    if (target) target.focus({ preventScroll: true });
-  };
-
-  App.prototype.updateFindState = function (done) {
-    var q = this.dom.findInput.value, count = this.matches.length;
-    this._findDone = done;
-    this.dom.findCount.textContent = count ? ((this.matchPos + 1) + ' / ' + count + (done ? '' : '…')) : (q ? (done ? '无结果' : '查找中…') : '0 / 0');
-    this.dom.findbar.classList.toggle('no-results', !!q && done && !count);
-    this.dom.findPrev.disabled = !count; this.dom.findNext.disabled = !count;
-  };
-
-  App.prototype.runFind = function (q) {
-    var self = this, token = ++this._findToken;
-    var cs = this.findCase, useRegex = this.findRegex;
-    var needle = cs ? q : q.toLowerCase();
-    var re = null;
-    if (q && useRegex) {
-      try { re = new RegExp(q, cs ? 'g' : 'gi'); }
-      catch (e) {
-        this.matches = []; this.matchPos = -1;
-        this.dom.findCount.textContent = '正则无效';
-        this.dom.findbar.classList.add('no-results');
-        this.dom.findPrev.disabled = true; this.dom.findNext.disabled = true;
-        return;
-      }
-    }
-    var blocks = this.blocks, li = this.li, matches = [];
-    this.matches = matches; this.matchPos = -1;
-    if (!q) { this.updateFindState(true); return; }
-    this.updateFindState(false);
-    var idx = 0;
-    function step() {
-      if (token !== self._findToken || self.blocks !== blocks || self.dom.findInput.value !== q) return;
-      var end = Math.min(blocks.length, idx + 1200);
-      for (; idx < end; idx++) {
-        var b = blocks[idx]; if (b.type === 'blank' || b.empty) continue;
-        var rawSrc = MF.blockText(li, b);
-        if (re) {
-          re.lastIndex = 0;
-          var rm, occ = 0;
-          while ((rm = re.exec(rawSrc)) !== null) {
-            if (!rm[0].length) { re.lastIndex++; if (re.lastIndex > rawSrc.length) break; continue; }
-            matches.push({ idx: idx, offset: rm.index, length: rm[0].length, text: rm[0], occurrence: occ++ });
-          }
-        } else {
-          var hay = cs ? rawSrc : rawSrc.toLowerCase();
-          var from = 0, at, occurrence = 0;
-          while ((at = hay.indexOf(needle, from)) >= 0) {
-            matches.push({ idx: idx, offset: at, length: q.length, text: rawSrc.slice(at, at + q.length), occurrence: occurrence++ });
-            from = at + Math.max(1, needle.length);
-          }
-        }
-      }
-      self.updateFindState(idx >= blocks.length);
-      if (idx < blocks.length) setTimeout(step, 0);
-      else if (matches.length && self.matchPos < 0) self.findNext();
-    }
-    step();
-  };
-
-  App.prototype.findNext = function () { if (!this.matches.length) return; this.matchPos = (this.matchPos + 1) % this.matches.length; this.gotoMatch(); };
-  App.prototype.findPrev = function () { if (!this.matches.length) return; this.matchPos = (this.matchPos - 1 + this.matches.length) % this.matches.length; this.gotoMatch(); };
+  /* ---------------- find & replace (delegated to MF.FindReplace) ---------------- */
+  App.prototype.bindFind = function () { if (this.finder) this.finder.bind(); };
+  App.prototype.openFind = function (withReplace) { if (this.finder) this.finder.open(withReplace); };
+  App.prototype.toggleReplaceRow = function () { if (this.finder) this.finder.toggleReplaceRow(); };
+  App.prototype.toggleFindCase = function () { if (this.finder) this.finder.toggleCase(); };
+  App.prototype.toggleFindWord = function () { if (this.finder) this.finder.toggleWord(); };
+  App.prototype.toggleFindRegex = function () { if (this.finder) this.finder.toggleRegex(); };
+  App.prototype.closeFind = function () { if (this.finder) this.finder.close(); };
+  App.prototype.updateFindState = function (done) { if (this.finder) this.finder.updateUI(done); };
+  App.prototype.runFind = function (q, opts) { if (this.finder) this.finder.runFind(q, opts); };
+  App.prototype.findNext = function () { if (this.finder) this.finder.findNext(); };
+  App.prototype.findPrev = function () { if (this.finder) this.finder.findPrev(); };
   App.prototype.gotoMatch = function () {
-    var match = this.matches[this.matchPos]; if (!match) return;
-    var idx = match.idx;
-    var matchStr = match.text || this.dom.findInput.value;
-    var matchLen = match.length || this.dom.findInput.value.length;
-    var occForSelect = this.findRegex ? 0 : match.occurrence;
-    var active = document.activeElement;
-    var keepFocus = active === this.dom.findInput || active === this.dom.replaceInput;
-    this.updateFindState(this._findDone);
-    this.virt.scrollToIndex(idx, 'center');
-    var block = this.blocks[idx];
-    if (this.editor.isRichBlock(block)) {
-      if (this.editor.isEditing()) this.editor.commit(false);
-      this.editor.lastIndex = idx;
-      var richView = this.virt.nodes.get(idx) && this.virt.nodes.get(idx).querySelector('.mf-view');
-      if (richView) this.editor.selectText(richView, matchStr, occForSelect, false, this.findCase);
-      return;
-    }
-    this.editor.enter(idx, { focus: !keepFocus });
-    var el = this.virt.nodes.get(idx), ta = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-src'));
-    if (ta && ta.classList.contains('mf-src')) ta.setSelectionRange(match.offset, match.offset + matchLen);
-    else {
-      var view = el && el.querySelector('.mf-view');
-      if (view) this.editor.selectText(view, matchStr, occForSelect, !keepFocus, this.findCase);
-    }
+    if (!this.finder) return;
+    if (this.matchPos !== this.finder.matchPos) this.finder.matchPos = this.matchPos;
+    this.finder.gotoMatch();
   };
-
-  App.prototype.replaceOne = function () {
-    var q = this.dom.findInput.value;
-    if (!q || !this.matches.length) return false;
-    if (this.matchPos < 0) this.matchPos = 0;
-    var match = this.matches[this.matchPos];
-    if (!match) return false;
-    var rep = this.dom.replaceInput.value || '';
-    if (this.editor.isEditing() && !this.editor.commit(false)) return false;
-    var b = this.blocks[match.idx];
-    if (!b) return false;
-    var oldRaw = MF.blockText(this.li, b);
-    var mLen = match.length != null ? match.length : q.length;
-    var replacement = rep;
-    if (this.findRegex) {
-      try {
-        var singleRe = new RegExp(q, this.findCase ? '' : 'i');
-        replacement = oldRaw.slice(match.offset, match.offset + mLen).replace(singleRe, rep);
-      } catch (_) {}
-    }
-    var newRaw = oldRaw.slice(0, match.offset) + replacement + oldRaw.slice(match.offset + mLen);
-    var savedPos = this.matchPos;
-    this.applyEdit(match.idx, newRaw);
-    this.runFind(q);
-    if (this.matches.length) {
-      this.matchPos = Math.min(savedPos, this.matches.length - 1) - 1;
-      this.findNext();
-    }
-    return true;
-  };
-
-  App.prototype.replaceAll = function () {
-    var q = this.dom.findInput.value;
-    if (!q) return 0;
-    if (this.editor.isEditing() && !this.editor.commit(false)) return 0;
-    var rep = this.dom.replaceInput.value || '';
-    var re;
-    try {
-      var pattern = this.findRegex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      re = new RegExp(pattern, this.findCase ? 'g' : 'gi');
-    } catch (e) {
-      this.toast('正则表达式无效：' + e.message, 'error');
-      return 0;
-    }
-    var beforeRevision = this._revision;
-    var batch = [];
-    var totalReplaced = 0;
-
-    for (var i = 0; i < this.blocks.length; i++) {
-      var b = this.blocks[i];
-      if (b.type === 'blank' || b.empty) continue;
-      var raw = MF.blockText(this.li, b);
-      var hits = raw.match(re);
-      if (!hits || !hits.length) continue;
-      totalReplaced += hits.length;
-      var nextRaw = this.findRegex ? raw.replace(re, rep) : raw.replace(re, function () { return rep; });
-      var anchorId = b.id;
-      var nb = this._replaceRange(i, 1, nextRaw);
-      if (nb) {
-        batch.push({ id: anchorId, before: raw, after: nextRaw, beforeCount: 1, afterCount: nb.length });
-        i += nb.length - 1;
-      }
-    }
-    if (!batch.length) { this.toast('未找到可替换的内容'); return 0; }
-    var afterRevision = ++this._changeSeq;
-    this._revision = afterRevision;
-    this.undoStack.push({ batch: batch, beforeRevision: beforeRevision, afterRevision: afterRevision });
-    if (this.undoStack.length > 300) this.undoStack.shift();
-    this.redoStack.length = 0;
-    this.syncDirty();
-    this._outlineClean = false;
-    this.reportEdit(0);
-    this.runFind(q);
-    this.toast('已全部替换 ' + totalReplaced + ' 处');
-    return totalReplaced;
-  };
+  App.prototype.replaceOne = function () { return this.finder ? this.finder.replaceOne() : false; };
+  App.prototype.replaceAll = function () { return this.finder ? this.finder.replaceAll() : 0; };
 
   /* ---------------- right-click context menu & clipboard helpers ---------------- */
   App.prototype.bindContextMenu = function () {
@@ -1963,7 +1776,7 @@
     return layer.classList.contains('hidden') ? this.openHelp() : this.closeHelp();
   };
 
-  App.prototype.about = async function () { var info = await PF.info(); this.toast('MarkFlow v' + (info.version || '2.0.1') + ' · ' + (info.electron ? 'Electron ' + info.electron : info.platform) + ' · 无文件大小上限'); };
+  App.prototype.about = async function () { var info = await PF.info(); this.toast('MarkFlow v' + (info.version || '2.1.0') + ' · ' + (info.electron ? 'Electron ' + info.electron : info.platform) + ' · 无文件大小上限'); };
   App.prototype.aboutLarge = function () { this.toast('虚拟化渲染：仅渲染可视区块（约40个节点）；Fenwick 树增量管理高度；编辑只重排当前区块。'); };
 
   App.prototype.action = function (act) {
@@ -1978,6 +1791,7 @@
       case 'replace': return this.openFind(true);
       case 'toggleReplaceRow': return this.toggleReplaceRow();
       case 'toggleFindCase': return this.toggleFindCase();
+      case 'toggleFindWord': return this.toggleFindWord();
       case 'toggleFindRegex': return this.toggleFindRegex();
       case 'replaceOne': return this.replaceOne();
       case 'replaceAll': return this.replaceAll();
@@ -2210,13 +2024,13 @@
   App.prototype.bindKeys = function () {
     var self = this, map = this.keymap();
     document.addEventListener('keydown', function (e) {
-      if (e.defaultPrevented || self._modalResolve) return;
+      if (e.defaultPrevented || self._modalResolve || e.isComposing) return;
       var target = e.target, tag = target && target.tagName;
       var isEditorTextarea = target && target.classList && (target.classList.contains('mf-src') || target.classList.contains('mf-code-area') || target.classList.contains('mf-math-area'));
       var formInput = /^(INPUT|SELECT|TEXTAREA)$/.test(tag) && !isEditorTextarea;
       if (formInput) {
         var mod = e.ctrlKey || e.metaKey, key = (e.key || '').toLowerCase();
-        if (!(e.key === 'F1' || e.key === 'F3' || e.key === 'Escape' || (mod && /^(f|h|o|s)$/.test(key)))) return;
+        if (!(e.key === 'F1' || e.key === 'F3' || e.key === 'Escape' || (mod && /^(f|h|g|o|s)$/.test(key)))) return;
       }
       for (var i = 0; i < map.length; i++) {
         if (map[i][0](e)) { if (!map[i][2]) e.preventDefault(); map[i][1](e); return; }

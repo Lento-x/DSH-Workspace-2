@@ -155,6 +155,7 @@
     this.last = -1;
     this.scheduled = false;
     this.onRange = o.onRange || null;
+    this.onRender = o.onRender || null;
     this._onScroll = this.requestRender.bind(this);
     this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
     this._ro = null;
@@ -262,9 +263,9 @@
     return { first: first, last: last };
   };
 
-  Virtualizer.prototype.render = function (force) {
+  Virtualizer.prototype.render = function (force, skipReanchor) {
     var n = this.blocks.length;
-    if (!n) { this.releaseAll(); this.applyTotal(); return; }
+    if (!n) { this.releaseAll(); this.applyTotal(); if (this.onRender) this.onRender(0, -1); return; }
 
     var st = this.scroller.scrollTop;
     var vh = this.scroller.clientHeight || 1;
@@ -330,7 +331,7 @@
     this.applyTotal();
 
     // 4. Re-anchor only when a measurement above the viewport moved the content.
-    if (changed) {
+    if (changed && !skipReanchor) {
       var want = this.heights.prefix(anchorIdx) + anchorOff;
       if (Math.abs(want - this.scroller.scrollTop) > 0.5) this.scroller.scrollTop = want;
     }
@@ -339,6 +340,7 @@
       this.first = first; this.last = last;
       if (this.onRange) this.onRange(first, last, this.domNodes());
     }
+    if (this.onRender) this.onRender(first, last);
   };
 
   /** Blank blocks carry no box in live view; in source mode they hold empty lines. */
@@ -373,27 +375,47 @@
   Virtualizer.prototype.scrollToIndex = function (idx, align) {
     if (idx < 0) idx = 0;
     if (idx >= this.blocks.length) idx = this.blocks.length - 1;
-    if (idx < 0) return;
-    this.render(true);                                  // ensure heights near target are measured
-    var top = this.heights.prefix(idx);
-    var bh = this.heights.get(idx) || 32;
+    if (idx < 0) return null;
     var vh = this.scroller.clientHeight || 1;
-    var st = this.scroller.scrollTop;
-    if (align === 'nearest') {
-      if (top >= st + 28 && top + bh <= st + vh - 40) {
-        this.render(true);
-        return;
+    for (var pass = 0; pass < 4; pass++) {
+      var top = this.heights.prefix(idx);
+      var bh = this.heights.get(idx) || 32;
+      var st = this.scroller.scrollTop;
+      var targetY;
+      if (align === 'nearest') {
+        if (pass === 0 && top >= st + 28 && top + bh <= st + vh - 40 && this.nodes.has(idx)) {
+          this.render(true, true);
+          return this.nodes.get(idx) || null;
+        }
+        targetY = top < st + 28 ? (top - 28) : (top + bh - vh + 56);
+      } else if (align === 'center') {
+        targetY = top - Math.max(0, (vh - bh) / 2);
+      } else {
+        targetY = top - 24;
       }
-      var nextTop = top < st + 28 ? (top - 28) : (top + bh - vh + 56);
-      this.scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'auto' });
-      this.render(true);
-      return;
+      targetY = Math.max(0, targetY);
+      if (targetY + vh > this.heights.total) {
+        this.content.style.height = Math.ceil(Math.max(this.heights.total, targetY + vh)) + 'px';
+      }
+      this.scroller.scrollTop = targetY;
+      this.render(true, true);
+      if (this.nodes.has(idx)) {
+        var realTop = this.heights.prefix(idx);
+        var realBh = this.heights.get(idx) || 32;
+        var desiredY;
+        if (align === 'nearest') {
+          var curSt = this.scroller.scrollTop;
+          if (realTop >= curSt + 16 && realTop + realBh <= curSt + vh - 24) break;
+          desiredY = Math.max(0, realTop < curSt + 16 ? (realTop - 28) : (realTop + realBh - vh + 56));
+        } else if (align === 'center') {
+          desiredY = Math.max(0, realTop - Math.max(0, (vh - realBh) / 2));
+        } else {
+          desiredY = Math.max(0, realTop - 24);
+        }
+        if (Math.abs(desiredY - this.scroller.scrollTop) <= 2) break;
+      }
     }
-    var y = top;
-    if (align === 'center') y -= Math.max(0, (vh - bh) / 2);
-    else y -= 24;
-    this.scroller.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
-    this.render(true);
+    return this.nodes.get(idx) || null;
   };
 
   /** Fraction 0..1 of the document scrolled - stable even with estimated heights. */

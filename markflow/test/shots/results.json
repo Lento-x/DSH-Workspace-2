@@ -1,5 +1,5 @@
 {
-  "pass": 97,
+  "pass": 101,
   "fail": 0,
   "results": [
     {
@@ -30,7 +30,7 @@
       "name": "all toolbar actions and icon references preserved",
       "ok": true,
       "detail": {
-        "actions": 36,
+        "actions": 37,
         "missing": 0,
         "strokes": 0
       }
@@ -39,7 +39,7 @@
       "name": "toolbar icons use one stroke style",
       "ok": true,
       "detail": {
-        "actions": 36,
+        "actions": 37,
         "missing": 0,
         "strokes": 0
       }
@@ -49,7 +49,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 35,
+        "nodes": 37,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -63,7 +63,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 35,
+        "nodes": 37,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -76,7 +76,7 @@
       "name": "demo DOM stays small",
       "ok": true,
       "detail": {
-        "nodes": 35
+        "nodes": 37
       }
     },
     {
@@ -85,16 +85,16 @@
       "detail": {
         "bytes": 1048580,
         "blocks": 31175,
-        "nodes": 32,
+        "nodes": 35,
         "roundTrip": true,
-        "openMs": 30
+        "openMs": 35
       }
     },
     {
       "name": "1MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 32,
+        "nodes": 35,
         "blocks": 31175
       }
     },
@@ -102,16 +102,16 @@
       "name": "1MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 30
+        "openMs": 35
       }
     },
     {
       "name": "1MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 34,
-        "endNodes": 29,
-        "scrollMs": 37,
+        "midNodes": 36,
+        "endNodes": 25,
+        "scrollMs": 38,
         "pct": 100
       }
     },
@@ -121,16 +121,16 @@
       "detail": {
         "bytes": 5242900,
         "blocks": 155871,
-        "nodes": 32,
+        "nodes": 35,
         "roundTrip": true,
-        "openMs": 128
+        "openMs": 121
       }
     },
     {
       "name": "5MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 32,
+        "nodes": 35,
         "blocks": 155871
       }
     },
@@ -138,16 +138,16 @@
       "name": "5MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 128
+        "openMs": 121
       }
     },
     {
       "name": "5MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 34,
-        "endNodes": 29,
-        "scrollMs": 35,
+        "midNodes": 36,
+        "endNodes": 25,
+        "scrollMs": 25,
         "pct": 100
       }
     },
@@ -157,16 +157,16 @@
       "detail": {
         "bytes": 10485800,
         "blocks": 311741,
-        "nodes": 32,
+        "nodes": 35,
         "roundTrip": true,
-        "openMs": 241
+        "openMs": 248
       }
     },
     {
       "name": "10MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 32,
+        "nodes": 35,
         "blocks": 311741
       }
     },
@@ -174,16 +174,16 @@
       "name": "10MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 241
+        "openMs": 248
       }
     },
     {
       "name": "10MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 34,
-        "endNodes": 29,
-        "scrollMs": 23,
+        "midNodes": 36,
+        "endNodes": 25,
+        "scrollMs": 38,
         "pct": 100
       }
     },
@@ -294,14 +294,103 @@
       }
     },
     {
-      "name": "find counts every occurrence, keeps input focus and renders distant matches",
+      "name": "find counts every occurrence, keeps input focus and scrolls to distant matches",
       "ok": true,
       "detail": {
         "count": 3,
         "keptFocus": true,
         "rendered": true,
-        "selected": true,
+        "inView": true,
+        "highlighted": true,
+        "scrollTop": 2703,
         "active": "find-input"
+      }
+    },
+    {
+      "name": "continuous typing in find input keeps focus after live search results display",
+      "ok": true,
+      "detail": {
+        "value": "sc",
+        "focused": true,
+        "matches": 3,
+        "hasHighlight": true
+      }
+    },
+    {
+      "name": "CJK IME composition does not interrupt input or fire mid-pinyin searches",
+      "ok": true,
+      "detail": {
+        "duringMid": true,
+        "stillMid": true,
+        "afterCommit": {
+          "val": "数据",
+          "focused": true,
+          "matches": 36,
+          "scrollTop": 3603
+        }
+      }
+    },
+    {
+      "name": "clicking Next jumps accurately across distant prose, tall code blocks and links while keeping focus",
+      "ok": true,
+      "detail": {
+        "total": 7,
+        "jumpedDown": true,
+        "codeMovesCount": 2,
+        "codeScrolledDiff": true,
+        "allInView": true,
+        "allFocused": true,
+        "sample": [
+          {
+            "pos": 0,
+            "idx": 2,
+            "scrollTop": 0,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 1,
+            "idx": 2,
+            "scrollTop": 0,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 2,
+            "idx": 96,
+            "scrollTop": 2773,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 3,
+            "idx": 96,
+            "scrollTop": 3452,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 4,
+            "idx": 168,
+            "scrollTop": 4714,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 5,
+            "idx": 168,
+            "scrollTop": 4714,
+            "inView": true,
+            "focused": true
+          },
+          {
+            "pos": 6,
+            "idx": 168,
+            "scrollTop": 4714,
+            "inView": true,
+            "focused": true
+          }
+        ]
       }
     },
     {
@@ -318,11 +407,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -340,11 +429,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -362,11 +451,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -384,11 +473,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "21px",
+          "size": "17px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -497,7 +586,7 @@
               "raw": ""
             }
           ],
-          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499299\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499300\" style=\"transform: translateY(50px);\"></div>"
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499496\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499497\" style=\"transform: translateY(39.8px);\"></div>"
         },
         "editing": {
           "calls": [
@@ -517,7 +606,7 @@
               "raw": ""
             }
           ],
-          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499304\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499305\" style=\"transform: translateY(50px);\"></div>"
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499501\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499502\" style=\"transform: translateY(39.8px);\"></div>"
         }
       }
     },
@@ -706,8 +795,8 @@
           "display": "inline",
           "visibility": "visible",
           "opacity": "0.62",
-          "width": 20.1796875,
-          "height": 20,
+          "width": 16.3359375,
+          "height": 16.5,
           "editable": "true"
         },
         {
@@ -715,8 +804,8 @@
           "display": "inline",
           "visibility": "visible",
           "opacity": "0.62",
-          "width": 20.1796875,
-          "height": 20,
+          "width": 16.3359375,
+          "height": 16.5,
           "editable": "true"
         }
       ]
@@ -833,19 +922,19 @@
           "html": true,
           "pdf": true
         },
-        "bytes": 34210
+        "bytes": 34205
       }
     },
     {
       "name": "quotes use only a subtle indented left rule and inherit body typography",
       "ok": true,
       "detail": {
-        "marginLeft": "21px",
+        "marginLeft": "17px",
         "leftWidth": "3px",
         "topWidth": "0px",
         "rightWidth": "0px",
         "bottomWidth": "0px",
-        "padLeft": "21px",
+        "padLeft": "17px",
         "padRight": "0px",
         "image": "none",
         "background": "rgba(0, 0, 0, 0)",
@@ -1080,12 +1169,24 @@
       }
     },
     {
-      "name": "find & replace replaces all matches and undoes in one atomic step",
+      "name": "find & replace opens from toolbar, replaces all matches and undoes atomically",
       "ok": true,
       "detail": {
+        "rowOpen": true,
         "n": 2,
         "afterRep": "橙子 香蕉\n\n再来一个橙子\n",
         "afterUndo": "苹果 香蕉\n\n再来一个苹果\n"
+      }
+    },
+    {
+      "name": "whole-word single replace advances past replacement without looping",
+      "ok": true,
+      "detail": {
+        "wordMatches": 2,
+        "afterFirst": "result and result and res",
+        "remainingAfterFirst": 1,
+        "afterSecond": "result and result and result",
+        "remainingAfterSecond": 0
       }
     },
     {
@@ -1137,7 +1238,7 @@
       "name": "5MB live Enter paragraph split stays < 80ms and keeps DOM tiny",
       "ok": true,
       "detail": {
-        "dt": 25.400000005960464,
+        "dt": 25,
         "nodes": 30,
         "blocks": 155873
       }

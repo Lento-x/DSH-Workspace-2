@@ -6,6 +6,7 @@ require('../js/highlighter.js');
 require('../js/render.js');
 require('../js/virtualizer.js');
 require('../js/typora-themes.js');
+require('../js/find-replace.js');
 const MF = globalThis.MF;
 const BT = String.fromCharCode(96);
 const F = BT + BT + BT;
@@ -345,6 +346,38 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   ok('mermaid block flagged', Ropt(F + 'mermaid\ngraph TD;A-->B;\n' + F + '\n', {}).indexOf('lang="mermaid"') >= 0);
 
   ok('h6 still standard', Ropt('###### T\n', CM).indexOf('<h6') >= 0);
+
+  /* ============ 7e. Find & Replace pure engine ============ */
+  const FR = MF.FindReplace;
+  const mLit = FR.compileMatcher('res', { caseSensitive: false, wholeWord: false, regex: false });
+  eq('find literal count', FR.findInText('res result RES rEs', mLit).length, 4);
+  const mCase = FR.compileMatcher('res', { caseSensitive: true, wholeWord: false, regex: false });
+  eq('find case-sensitive count', FR.findInText('res result RES rEs', mCase).length, 2);
+  const mWord = FR.compileMatcher('res', { caseSensitive: false, wholeWord: true, regex: false });
+  eq('find whole-word skips result', FR.findInText('res result (RES) my_res res.', mWord).map(x => x.text).join(','), 'res,RES,res');
+  const mCjkWord = FR.compileMatcher('数据', { caseSensitive: false, wholeWord: true, regex: false });
+  eq('find whole-word works on CJK', FR.findInText('这是数据与数据库', mCjkWord).length, 2);
+  const mBadRe = FR.compileMatcher('([unclosed', { regex: true });
+  ok('find invalid regex reports error', !!mBadRe.error);
+  const mZero = FR.compileMatcher('a*', { regex: true });
+  eq('find zero-length regex terminates safely', FR.findInText('baab', mZero).map(x => x.text).join(','), 'aa');
+  const mCap = FR.compileMatcher('v(\\d+)\\.(\\d+)', { regex: true });
+  const capHits = FR.findInText('v1.2 and v3.4', mCap);
+  eq('regex expand capture groups', FR.expandReplacement('v1.2 and v3.4', capHits[0], 'ver-$1_$2', mCap), 'ver-1_2');
+  const mLook = FR.compileMatcher('(?<=foo_)res', { regex: true });
+  const lookHits = FR.findInText('bar_res foo_res', mLook);
+  eq('regex expand preserves lookbehind context', lookHits.length === 1 && FR.expandReplacement('bar_res foo_res', lookHits[0], 'OK', mLook), 'OK');
+  eq('literal replace does not expand $1', FR.replaceAllInText('a res b', '$1-$&', mLit).text, 'a $1-$& b');
+  const repAllRes = FR.replaceAllInText('v1.2 and v3.4', 'ver-$1.$2', mCap);
+  eq('regex replaceAll count & output', repAllRes.count === 2 && repAllRes.text, 'ver-1.2 and ver-3.4');
+  const sampleMatches = [
+    { idx: 0, offset: 0 }, { idx: 0, offset: 10 }, { idx: 5, offset: 2 }, { idx: 12, offset: 8 }
+  ];
+  eq('pickInitialMatch at viewport block', FR.pickInitialMatch(sampleMatches, { idx: 4, offset: 0 }), 2);
+  eq('pickInitialMatch after replacement offset', FR.pickInitialMatch(sampleMatches, { idx: 0, offset: 6 }), 1);
+  eq('pickInitialMatch wraps to 0', FR.pickInitialMatch(sampleMatches, { idx: 99, offset: 0 }), 0);
+  const spans = FR.hiddenMarkdownSpans('See [result](https://res.com) and $res$ now');
+  eq('hiddenMarkdownSpans finds link url and inline math', spans.length, 2);
 
   /* ============ 8. No artificial size ceiling ============ */
   // A representative section: heading, prose, list, code, table, quote.

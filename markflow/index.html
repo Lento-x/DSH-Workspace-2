@@ -106,7 +106,8 @@
     </div>
     <div class="tb-spacer"></div>
     <div class="tb-group tb-view">
-      <button type="button" class="tb" id="btn-find" data-act="find" title="查找与替换 (Ctrl+F / Ctrl+H)" aria-label="查找" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-search"/></svg></button>
+      <button type="button" class="tb" id="btn-find" data-act="find" title="查找 (Ctrl+F)" aria-label="查找" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-search"/></svg></button>
+      <button type="button" class="tb" id="btn-replace" data-act="replace" title="查找与替换 (Ctrl+H)" aria-label="替换" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-replace"/></svg></button>
       <button type="button" class="tb" id="btn-outline" data-act="outline" title="侧边栏：文件与大纲 (Ctrl+\)" aria-label="大纲" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-outline"/></svg></button>
       <button type="button" class="tb" data-act="source" id="btn-source" title="源码/实时 (Ctrl+/)" aria-label="源码或实时模式" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-source"/></svg></button>
       <div class="menu-anchor">
@@ -230,10 +231,11 @@
 
       <div id="findbar" class="hidden" role="search" aria-label="文档查找与替换">
         <div class="find-row">
-          <button type="button" class="tb find-expand" id="btn-find-expand" data-act="toggleReplaceRow" title="展开/收起替换 (Ctrl+H)" aria-label="切换替换栏"><svg class="ic" viewBox="0 0 24 24"><use href="#i-replace"/></svg></button>
+          <button type="button" class="tb find-expand" id="btn-find-expand" data-act="toggleReplaceRow" title="展开/收起替换 (Ctrl+H)" aria-label="切换替换栏" aria-expanded="false" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><use href="#i-replace"/></svg></button>
           <input id="find-input" type="text" placeholder="查找内容…" aria-label="查找内容" spellcheck="false" autocomplete="off">
-          <button type="button" class="tb find-opt" id="btn-find-case" data-act="toggleFindCase" title="区分大小写" aria-pressed="false">Aa</button>
-          <button type="button" class="tb find-opt" id="btn-find-regex" data-act="toggleFindRegex" title="正则表达式" aria-pressed="false">.*</button>
+          <button type="button" class="tb find-opt" id="btn-find-case" data-act="toggleFindCase" title="区分大小写 (Alt+C)" aria-pressed="false">Aa</button>
+          <button type="button" class="tb find-opt" id="btn-find-word" data-act="toggleFindWord" title="全字匹配 (Alt+W)" aria-pressed="false">Ab</button>
+          <button type="button" class="tb find-opt" id="btn-find-regex" data-act="toggleFindRegex" title="正则表达式 (Alt+R)" aria-pressed="false">.*</button>
           <span id="find-count" aria-live="polite">0 / 0</span>
           <button type="button" class="tb" data-act="findPrev" title="上一个 (Shift+F3)" aria-label="上一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button>
           <button type="button" class="tb" data-act="findNext" title="下一个 (F3)" aria-label="下一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
@@ -242,8 +244,8 @@
         <div class="find-row replace-row hidden" id="replace-row">
           <span class="replace-spacer"></span>
           <input id="replace-input" type="text" placeholder="替换为…" aria-label="替换为" spellcheck="false" autocomplete="off">
-          <button type="button" class="btn mini find-act-btn" data-act="replaceOne">替换</button>
-          <button type="button" class="btn mini find-act-btn" data-act="replaceAll">全部</button>
+          <button type="button" class="btn mini find-act-btn" id="btn-replace-one" data-act="replaceOne" title="替换当前匹配 (Enter)">替换</button>
+          <button type="button" class="btn mini find-act-btn" id="btn-replace-all" data-act="replaceAll" title="替换全部匹配 (Ctrl+Enter)">全部替换</button>
         </div>
       </div>
 
@@ -423,6 +425,7 @@
 <script src="js/platform.js"></script>
 <script src="js/typora-themes.js"></script>
 <script src="node_modules/mermaid/dist/mermaid.min.js"></script>
+<script src="js/find-replace.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
