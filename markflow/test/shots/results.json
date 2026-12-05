@@ -49,7 +49,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 37,
+        "nodes": 35,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -63,7 +63,7 @@
       "ok": true,
       "detail": {
         "blocks": 38,
-        "nodes": 37,
+        "nodes": 35,
         "roundTrip": true,
         "h1": true,
         "code": true,
@@ -76,7 +76,7 @@
       "name": "demo DOM stays small",
       "ok": true,
       "detail": {
-        "nodes": 37
+        "nodes": 35
       }
     },
     {
@@ -85,16 +85,16 @@
       "detail": {
         "bytes": 1048580,
         "blocks": 31175,
-        "nodes": 35,
+        "nodes": 32,
         "roundTrip": true,
-        "openMs": 32
+        "openMs": 30
       }
     },
     {
       "name": "1MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 35,
+        "nodes": 32,
         "blocks": 31175
       }
     },
@@ -102,16 +102,16 @@
       "name": "1MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 32
+        "openMs": 30
       }
     },
     {
       "name": "1MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 38,
-        "endNodes": 32,
-        "scrollMs": 38,
+        "midNodes": 34,
+        "endNodes": 29,
+        "scrollMs": 37,
         "pct": 100
       }
     },
@@ -121,16 +121,16 @@
       "detail": {
         "bytes": 5242900,
         "blocks": 155871,
-        "nodes": 35,
+        "nodes": 32,
         "roundTrip": true,
-        "openMs": 144
+        "openMs": 128
       }
     },
     {
       "name": "5MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 35,
+        "nodes": 32,
         "blocks": 155871
       }
     },
@@ -138,16 +138,16 @@
       "name": "5MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 144
+        "openMs": 128
       }
     },
     {
       "name": "5MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 38,
-        "endNodes": 32,
-        "scrollMs": 37,
+        "midNodes": 34,
+        "endNodes": 29,
+        "scrollMs": 35,
         "pct": 100
       }
     },
@@ -157,16 +157,16 @@
       "detail": {
         "bytes": 10485800,
         "blocks": 311741,
-        "nodes": 35,
+        "nodes": 32,
         "roundTrip": true,
-        "openMs": 264
+        "openMs": 241
       }
     },
     {
       "name": "10MB DOM stays small (<80 nodes)",
       "ok": true,
       "detail": {
-        "nodes": 35,
+        "nodes": 32,
         "blocks": 311741
       }
     },
@@ -174,16 +174,16 @@
       "name": "10MB open < 6000ms",
       "ok": true,
       "detail": {
-        "openMs": 264
+        "openMs": 241
       }
     },
     {
       "name": "10MB scroll keeps DOM small",
       "ok": true,
       "detail": {
-        "midNodes": 38,
-        "endNodes": 32,
-        "scrollMs": 30,
+        "midNodes": 34,
+        "endNodes": 29,
+        "scrollMs": 23,
         "pct": 100
       }
     },
@@ -318,11 +318,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -340,11 +340,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -362,11 +362,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -384,11 +384,11 @@
       "detail": {
         "rich": true,
         "before": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "after": {
-          "size": "17px",
+          "size": "21px",
           "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif"
         },
         "heading": true,
@@ -497,7 +497,7 @@
               "raw": ""
             }
           ],
-          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499326\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499327\" style=\"transform: translateY(39.8px);\"></div>"
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499299\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499300\" style=\"transform: translateY(50px);\"></div>"
         },
         "editing": {
           "calls": [
@@ -517,7 +517,7 @@
               "raw": ""
             }
           ],
-          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499331\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499332\" style=\"transform: translateY(39.8px);\"></div>"
+          "html": "<div class=\"mf-block mf-block-list\" data-idx=\"0\" data-id=\"499304\" style=\"transform: translateY(0px);\"><div class=\"mf-view\"><ul class=\"mf-list mf-tight\"><li class=\"mf-li mf-li-task\"><input type=\"checkbox\" class=\"mf-task\" data-task=\"1\" checked=\"\"></li></ul></div></div><div class=\"mf-block mf-block-blank\" data-idx=\"1\" data-id=\"499305\" style=\"transform: translateY(50px);\"></div>"
         }
       }
     },
@@ -706,8 +706,8 @@
           "display": "inline",
           "visibility": "visible",
           "opacity": "0.62",
-          "width": 16.3359375,
-          "height": 16.5,
+          "width": 20.1796875,
+          "height": 20,
           "editable": "true"
         },
         {
@@ -715,8 +715,8 @@
           "display": "inline",
           "visibility": "visible",
           "opacity": "0.62",
-          "width": 16.3359375,
-          "height": 16.5,
+          "width": 20.1796875,
+          "height": 20,
           "editable": "true"
         }
       ]
@@ -833,25 +833,25 @@
           "html": true,
           "pdf": true
         },
-        "bytes": 34205
+        "bytes": 34210
       }
     },
     {
       "name": "quotes use only a subtle indented left rule and inherit body typography",
       "ok": true,
       "detail": {
-        "marginLeft": "17px",
+        "marginLeft": "21px",
         "leftWidth": "3px",
         "topWidth": "0px",
         "rightWidth": "0px",
         "bottomWidth": "0px",
-        "padLeft": "17px",
+        "padLeft": "21px",
         "padRight": "0px",
         "image": "none",
         "background": "rgba(0, 0, 0, 0)",
         "radius": "0px",
-        "color": "rgb(43, 47, 54)",
-        "baseColor": "rgb(43, 47, 54)",
+        "color": "rgb(30, 35, 42)",
+        "baseColor": "rgb(30, 35, 42)",
         "font": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif",
         "baseFont": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", Roboto, Helvetica, Arial, sans-serif",
         "weight": "400",
@@ -1137,7 +1137,7 @@
       "name": "5MB live Enter paragraph split stays < 80ms and keeps DOM tiny",
       "ok": true,
       "detail": {
-        "dt": 37.899999998509884,
+        "dt": 25.400000005960464,
         "nodes": 30,
         "blocks": 155873
       }

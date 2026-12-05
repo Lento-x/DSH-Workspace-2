@@ -17,7 +17,7 @@
     theme: 'light'
   };
   var THEME_NAMES = { light: '浅色', dark: '深色', sepia: '护眼', paper: '学术纸面', terminal: '终端', newsprint: '报纸', pastel: '柔彩', nord: '冷灰', ink: '高对比' };
-  var THEME_SWATCHES = { light: ['#ffffff', '#0969da'], dark: ['#1e1e1e', '#58a6ff'], sepia: ['#f7f1e3', '#9a6b2f'], paper: ['#fbf9f4', '#8a5a2b'], terminal: ['#0a100a', '#4af04a'], newsprint: ['#f4f1ea', '#141414'], pastel: ['#fdf6ff', '#8b5cf6'], nord: ['#2e3440', '#88c0d0'], ink: ['#ffffff', '#000000'] };
+  var THEME_SWATCHES = { light: ['#ffffff', '#2563eb'], dark: ['#181a1f', '#58a6ff'], sepia: ['#f7f1e3', '#9a6b2f'], paper: ['#fbf9f4', '#8a5a2b'], terminal: ['#0a100a', '#4af04a'], newsprint: ['#f4f1ea', '#141414'], pastel: ['#fdf6ff', '#8b5cf6'], nord: ['#2e3440', '#88c0d0'], ink: ['#ffffff', '#000000'] };
   var BT = String.fromCharCode(96); var FENCE = BT + BT + BT;
 
   var DEMO_MD = [
