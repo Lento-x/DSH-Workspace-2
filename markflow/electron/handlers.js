@@ -40,7 +40,16 @@ async function atomicWrite(p, text) {
   const tmp = path.join(dir, '.' + path.basename(p) + '.tmp-' + process.pid + '-' + Date.now());
   try {
     await fsp.writeFile(tmp, text, 'utf8');
-    await fsp.rename(tmp, p);
+    try {
+      await fsp.rename(tmp, p);
+    } catch (renameErr) {
+      if (renameErr && (renameErr.code === 'EPERM' || renameErr.code === 'EACCES' || renameErr.code === 'EBUSY')) {
+        await fsp.copyFile(tmp, p);
+        try { await fsp.unlink(tmp); } catch (_) {}
+      } else {
+        throw renameErr;
+      }
+    }
   } catch (e) {
     try { await fsp.unlink(tmp); } catch (_) {}
     throw e;
@@ -166,7 +175,15 @@ function registerHandlers(options) {
   handle('doc:print', async (a) => printHtml(a.html, a.title, false));
   handle('doc:pdf', async (a) => printHtml(a.html, a.title, true, a.defaultName));
   handle('doc:stat', async (p) => { try { const st = await fsp.stat(p); return { exists: true, size: st.size, mtime: st.mtimeMs }; } catch (_) { return { exists: false }; } });
-  handle('recent:get', async () => getRecent());
+  handle('recent:get', async () => {
+    const list = getRecent();
+    const existing = list.filter(x => x && x.path && fs.existsSync(x.path));
+    if (existing.length !== list.length && trackRecent) {
+      try { fs.writeFileSync(recentFile(), JSON.stringify(existing)); } catch (_) {}
+      if (onRecentChange) { try { onRecentChange(); } catch (_) {} }
+    }
+    return existing;
+  });
   handle('recent:clear', async () => { try { fs.unlinkSync(recentFile()); } catch (_) {} if (onRecentChange) onRecentChange(); return []; });
   handle('win:title', async (t) => { const w = win(); if (w) w.setTitle(t); return true; });
   handle('app:info', async () => ({ electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, version: app.getVersion() }));
@@ -273,6 +290,10 @@ async function scanMarkdownDir(rootDir) {
     return { src: fileUrl, path: chosen, name: path.basename(chosen) };
   });
   handle('shell:open', async (u) => { if (/^(https?:|mailto:)/i.test(u)) await shell.openExternal(u); return true; });
+  handle('shell:reveal', async (p) => {
+    if (p && typeof p === 'string' && fs.existsSync(p)) { shell.showItemInFolder(p); return true; }
+    return { error: '文件尚未保存到本地磁盘' };
+  });
 }
 
 module.exports = { registerHandlers, getRecent };

@@ -24,14 +24,24 @@
   function safeUrl(u) {
     var t = String(u == null ? '' : u).replace(/[\u0000-\u0020]/g, '');
     if (/^(?:javascript|vbscript|livescript):/i.test(t)) return '#';
-    if (/^data:(?!image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)|font\/|video\/|audio\/)/i.test(t)) return '#';
+    if (/^data:(?!image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon)|font\/|video\/|audio\/)/i.test(t)) return '#';
     return t;
   }
 
   function sanitizeAttrs(s) {
     return s
       .replace(/\son[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/\s(?:href|src|xlink:href|formaction|action|background|poster)\s*=\s*(["']?)\s*(?:javascript|vbscript|data\s*:(?!image\/))[^"'>]*/gi, '=$1#');
+      .replace(/\s(?:href|src|xlink:href|formaction|action|background|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, function (full, dq, sq, bare) {
+        var val = dq !== undefined ? dq : sq !== undefined ? sq : bare;
+        var decoded = val.replace(/&#x([0-9a-f]+);?/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+                         .replace(/&#([0-9]+);?/g, function (_, d) { return String.fromCharCode(parseInt(d, 10)); })
+                         .replace(/[\u0000-\u0020]/g, '');
+        if (/^(?:javascript|vbscript|livescript):/i.test(decoded) || /^data:(?!image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon)|font\/|video\/|audio\/)/i.test(decoded)) {
+          var attr = /^\s*([^\s=]+)/.exec(full)[1];
+          return ' ' + attr + '="#"';
+        }
+        return full;
+      });
   }
 
   /** Resolve a relative reference against the document folder when known. */

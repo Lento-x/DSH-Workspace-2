@@ -184,9 +184,10 @@
 
   /** Neutralise scriptable markup: a .md file is untrusted once it is downloaded. */
   function sanitizeFragment(html) {
-    return html
+    var cleaned = html
       .replace(DANGER_PAIR, function (m) { return esc(m); })
-      .replace(DANGER_SOLO, function (m) { return esc(m); })
+      .replace(DANGER_SOLO, function (m) { return esc(m); });
+    return inline && inline.sanitizeAttrs ? inline.sanitizeAttrs(cleaned) : cleaned
       .replace(/\son[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/\s(?:href|src|action|formaction|xlink:href|poster|background)\s*=\s*(["']?)\s*(?:javascript|vbscript)\s*:[^"'>]*/gi, '=$1#');
   }

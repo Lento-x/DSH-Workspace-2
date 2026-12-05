@@ -11,7 +11,7 @@
       open: mf.open, read: mf.read, save: mf.save, saveAs: mf.saveAs,
       export: mf.export, print: mf.print, pdf: mf.pdf, stat: mf.stat,
       recent: mf.recent, clearRecent: mf.clearRecent, setTitle: mf.setTitle,
-      info: mf.info, openExternal: mf.openExternal, pathForFile: mf.pathForFile, typoraRaw: mf.typoraRaw,
+      info: mf.info, openExternal: mf.openExternal, revealInFolder: mf.revealInFolder, pathForFile: mf.pathForFile, typoraRaw: mf.typoraRaw,
       openFolder: mf.openFolder, listFolder: mf.listFolder, saveImage: mf.saveImage, pickImage: mf.pickImage,
       onMenu: mf.onMenu, onOpenPath: mf.onOpenPath
     };
@@ -76,6 +76,7 @@
       return { base: 'bundled', files: files };
     },
     openExternal: async function (u) { global.open(u, '_blank', 'noopener'); return true; },
+    revealInFolder: async function () { return { error: '仅桌面版支持在文件夹中显示' }; },
     openFolder: async function () { return null; },
     listFolder: async function () { return null; },
     saveImage: async function (_docPath, dataBase64, ext) {

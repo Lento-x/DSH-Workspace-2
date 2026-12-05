@@ -48,6 +48,7 @@
 <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 12h3M18 12h3M12 3v3M12 18v3"/></symbol>
 <symbol id="i-typewriter" viewBox="0 0 24 24"><path d="M4 12h16M8 7l4-3 4 3M8 17l4 3 4-3"/></symbol>
 <symbol id="i-replace" viewBox="0 0 24 24"><path d="M4 7h11l-3-3M15 7l-3 3M20 17H9l3 3M9 17l3-3"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.7 2.4-2.7 4"/><circle cx="12" cy="17.3" r=".7" fill="currentColor"/></symbol>
 </defs></svg>
 
 <div id="app">
@@ -184,6 +185,7 @@
             <button type="button" class="btn" data-act="open"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-open"/></svg>打开文件…</button>
             <button type="button" class="btn" data-act="openFolder"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sidebar"/></svg>打开文件夹…</button>
             <button type="button" class="btn" data-act="demo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg>打开演示</button>
+            <button type="button" class="btn" data-act="help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg>快捷键与指南</button>
           </div>
           <div id="recent-wrap" class="hidden"><div class="recent-head"><h3>最近打开</h3><button type="button" class="recent-clear" data-act="clearRecent">清空</button></div><ul id="recent-list"></ul></div>
           <p class="hint">输入 <code># </code>、<code>- [ ] </code>、<code>```js</code>、<code>**粗体**</code> 实时渲染 · 拖放文件即开 · Ctrl+/ 切换源码</p>
@@ -203,6 +205,7 @@
           <button type="button" class="tb find-expand" id="btn-find-expand" data-act="toggleReplaceRow" title="展开/收起替换 (Ctrl+H)" aria-label="切换替换栏"><svg class="ic" viewBox="0 0 24 24"><use href="#i-replace"/></svg></button>
           <input id="find-input" type="text" placeholder="查找内容…" aria-label="查找内容" spellcheck="false" autocomplete="off">
           <button type="button" class="tb find-opt" id="btn-find-case" data-act="toggleFindCase" title="区分大小写" aria-pressed="false">Aa</button>
+          <button type="button" class="tb find-opt" id="btn-find-regex" data-act="toggleFindRegex" title="正则表达式" aria-pressed="false">.*</button>
           <span id="find-count" aria-live="polite">0 / 0</span>
           <button type="button" class="tb" data-act="findPrev" title="上一个 (Shift+F3)" aria-label="上一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button>
           <button type="button" class="tb" data-act="findNext" title="下一个 (F3)" aria-label="下一个匹配"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
@@ -234,6 +237,7 @@
               <select id="set-click"><option value="single">单击直接编辑（Typora 默认）</option><option value="double">双击进入编辑（阅读优先）</option></select>
             </div>
             <div class="settings-checks">
+              <label class="chk"><input id="set-autosave" type="checkbox"><span class="chk-label">自动保存（修改本地文档后自动写入磁盘）</span></label>
               <label class="chk"><input id="set-focus" type="checkbox"><span class="chk-label">专注模式（F8 · 弱化非当前段落）</span></label>
               <label class="chk"><input id="set-typewriter" type="checkbox"><span class="chk-label">打字机模式（F9 · 光标保持居中）</span></label>
               <label class="chk"><input id="set-toolbar" type="checkbox"><span class="chk-label">显示顶部工具栏（隐藏时享纯净纸面）</span></label>
@@ -267,7 +271,7 @@
               <select id="set-theme"><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">护眼</option><option value="paper">学术纸面</option><option value="terminal">终端</option><option value="newsprint">报纸</option><option value="pastel">柔彩</option><option value="nord">冷灰</option><option value="ink">高对比</option><optgroup label="Typora 导入" id="theme-optgroup-typora"></optgroup></select>
             </div>
           </section>
-          <div class="settings-foot"><button type="button" class="btn" data-act="settingsReset"><svg class="ic" viewBox="0 0 24 24"><use href="#i-undo"/></svg>恢复默认</button></div>
+          <div class="settings-foot"><button type="button" class="btn" data-act="help"><svg class="ic" viewBox="0 0 24 24"><use href="#i-help"/></svg>操作与快捷键</button><button type="button" class="btn" data-act="settingsReset"><svg class="ic" viewBox="0 0 24 24"><use href="#i-undo"/></svg>恢复默认</button></div>
         </div>
       </div>
 
@@ -290,6 +294,7 @@
     <button type="button" class="st-btn" id="st-btn-focus" data-act="toggleFocus" title="专注模式 (F8)" aria-label="专注模式"><svg class="ic" viewBox="0 0 24 24"><use href="#i-focus"/></svg></button>
     <button type="button" class="st-btn" id="st-btn-tw" data-act="toggleTypewriter" title="打字机模式 (F9)" aria-label="打字机模式"><svg class="ic" viewBox="0 0 24 24"><use href="#i-typewriter"/></svg></button>
     <button type="button" class="st-btn st-txt-btn" id="st-btn-tb" data-act="toggleToolbar" title="显示 / 隐藏顶部工具栏">工具栏</button>
+    <button type="button" class="st-btn" id="st-btn-help" data-act="help" title="操作指南与快捷键 (F1 / Ctrl+?)" aria-label="操作指南与快捷键"><svg class="ic" viewBox="0 0 24 24"><use href="#i-help"/></svg></button>
     <span class="st-divider"></span>
     <span id="st-file" class="st-left">未命名.md</span>
     <span id="st-path" class="st-path muted"></span>
@@ -334,6 +339,38 @@
   <button type="button" class="menu-item" data-act="codeblock"><span>插入代码块</span><kbd>Ctrl Shift K</kbd></button>
   <button type="button" class="menu-item" data-act="mathblock"><span>插入数学公式块</span><kbd>Ctrl Shift M</kbd></button>
   <button type="button" class="menu-item" data-act="insertLocalImage"><span>插入本地图片…</span></button>
+  <div class="menu-divider"></div>
+  <button type="button" class="menu-item" data-act="revealInFolder"><span>在文件夹中显示</span></button>
+  <button type="button" class="menu-item" data-act="help"><span>操作指南与快捷键…</span><kbd>F1</kbd></button>
+</div>
+
+<!-- In-app Operations & Keyboard Shortcuts Reference Modal -->
+<div id="help-modal" class="modal-layer help-layer hidden">
+  <section class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="help-head">
+      <div class="help-title-wrap">
+        <svg class="ic help-title-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg>
+        <div>
+          <h2 id="help-title">操作指南与快捷键</h2>
+          <p class="help-sub">支持关键词实时检索 · 按 <kbd>F1</kbd> 或 <kbd>Ctrl</kbd>+<kbd>?</kbd> 随时唤出，<kbd>Esc</kbd> 关闭</p>
+        </div>
+      </div>
+      <div class="help-head-right">
+        <div class="help-search-box">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="help-filter" type="text" placeholder="搜索快捷键、语法或操作…" spellcheck="false" autocomplete="off" aria-label="搜索操作指南与快捷键">
+        </div>
+        <button type="button" class="tb help-close" data-act="helpClose" title="关闭 (Esc)" aria-label="关闭操作指南"><svg class="ic" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+      </div>
+    </div>
+    <div class="help-tabs" role="tablist" aria-label="指南分类">
+      <button type="button" class="help-tab active" data-help-cat="all" role="tab" aria-selected="true">全部一览</button>
+      <button type="button" class="help-tab" data-help-cat="shortcuts" role="tab" aria-selected="false">键盘快捷键</button>
+      <button type="button" class="help-tab" data-help-cat="syntax" role="tab" aria-selected="false">实时语法触发</button>
+      <button type="button" class="help-tab" data-help-cat="tips" role="tab" aria-selected="false">交互与鼠标技巧</button>
+    </div>
+    <div id="help-body" class="help-body"></div>
+  </section>
 </div>
 
 <div id="modal" class="modal-layer hidden">
@@ -341,6 +378,7 @@
     <h2 id="modal-title"></h2>
     <p id="modal-message"></p>
     <p id="modal-detail" class="modal-detail"></p>
+    <input id="modal-input" type="text" class="modal-input hidden" spellcheck="false" autocomplete="off">
     <div id="modal-actions" class="modal-actions"></div>
   </section>
 </div>

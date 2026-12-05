@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('markflow', {
   setTitle: (t) => ipcRenderer.invoke('win:title', t),
   info: () => ipcRenderer.invoke('app:info'),
   openExternal: (u) => ipcRenderer.invoke('shell:open', u),
+  revealInFolder: (p) => ipcRenderer.invoke('shell:reveal', p),
   typoraRaw: () => ipcRenderer.invoke('typora:raw'),
   openFolder: (defaultPath) => ipcRenderer.invoke('folder:open', defaultPath),
   listFolder: (dirPath) => ipcRenderer.invoke('folder:list', dirPath),

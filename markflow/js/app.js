@@ -11,7 +11,7 @@
 
   var DEFAULTS = {
     fontSize: 16, lineWidth: 860, clickMode: 'single',
-    focusMode: false, typewriter: false, showToolbar: true,
+    autoSave: false, focusMode: false, typewriter: false, showToolbar: true,
     tables: true, tasks: true, strike: true, autolink: true,
     mark: true, footnotes: true, math: true, frontmatter: true, html: true, sanitize: true,
     theme: 'light'
@@ -39,6 +39,115 @@
   ].join('\n');
 
   var EXPORT_CSS = 'body{font-family:var(--prose-font);font-size:var(--font-size);line-height:var(--line-height);color:var(--fg);background-color:var(--bg);background-image:var(--bg-image);max-width:var(--line-width);margin:40px auto;padding:0 24px}h1,h2,h3,h4,h5,h6{font-family:var(--heading-font);line-height:1.3}h1,h2{border-bottom:var(--heading-rule);padding-bottom:.25em}h1{font-size:var(--h1-size)}h2{font-size:var(--h2-size)}h3{font-size:var(--h3-size)}h4{font-size:var(--h4-size)}h5{font-size:var(--h5-size)}h6{font-size:var(--h6-size)}code{font-family:var(--mono-font);background:var(--code-bg);border:1px solid var(--border);padding:.1em .38em;border-radius:5px;font-size:.88em}pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--code-radius);padding:13px 15px;overflow:auto}pre code{background:none;border:none;padding:0}blockquote{border-left:var(--quote-border-w) solid var(--accent);margin:.7em 0;padding:.35em 1em;color:var(--quote)}table{border-collapse:collapse;width:100%}th,td{border:var(--table-border-w) solid var(--border);padding:7px 13px}th{background:var(--code-bar)}img{max-width:100%}hr{border:none;border-top:1px solid var(--border);margin:1.6em 0}a{color:var(--accent);text-decoration:var(--link-underline)}mark{background:var(--mark)}.mf-code-bar,.mf-table-tools{display:none}.mf-hash{display:none}.mf-task{margin-right:.5em}.t-k{color:var(--tok-k);font-weight:600}.t-s{color:var(--tok-s)}.t-c{color:var(--tok-c);font-style:italic}.t-n{color:var(--tok-n)}.t-f{color:var(--tok-f)}.t-t{color:var(--tok-t)}.t-b{color:var(--tok-b)}.t-a{color:var(--tok-a)}.t-v{color:var(--tok-v)}.t-d{color:var(--tok-d)}.t-h{color:var(--tok-h);font-weight:600}.mf-frontmatter pre{white-space:pre-wrap}.mf-math-raw{font-family:var(--mono-font);text-align:left}@media print{body{margin:0;max-width:none}pre,blockquote,table{break-inside:avoid}}';
+
+  var HELP_GROUPS = [
+    {
+      cat: 'shortcuts', title: '文件与工作区',
+      items: [
+        { label: '新建文档', keys: ['Ctrl', 'N'] },
+        { label: '打开本地文件', keys: ['Ctrl', 'O'] },
+        { label: '打开文件夹工作区', keys: ['Ctrl', 'Shift', 'O'] },
+        { label: '保存当前文档', keys: ['Ctrl', 'S'] },
+        { label: '另存为', keys: ['Ctrl', 'Shift', 'S'] },
+        { label: '打印文档', keys: ['Ctrl', 'P'] },
+        { label: '打开偏好设置', keys: ['Ctrl', ','] },
+        { label: '操作指南与快捷键', keys: ['F1'], altKeys: ['Ctrl', '?'] },
+        { label: '退出程序', keys: ['Ctrl', 'Q'] }
+      ]
+    },
+    {
+      cat: 'shortcuts', title: '编辑与查找替换',
+      items: [
+        { label: '撤销（含跨块拆分/合并/全篇替换）', keys: ['Ctrl', 'Z'] },
+        { label: '重做', keys: ['Ctrl', 'Shift', 'Z'], altKeys: ['Ctrl', 'Y'] },
+        { label: '查找文本（支持正则 .* 与大小写 Aa）', keys: ['Ctrl', 'F'] },
+        { label: '查找并替换（支持正则捕获组 $1）', keys: ['Ctrl', 'H'] },
+        { label: '跳至下一处 / 上一处匹配', keys: ['F3'], altKeys: ['Shift', 'F3'] },
+        { label: '复制选区为 Markdown 源码', keys: ['Ctrl', 'Shift', 'C'] },
+        { label: '粘贴为纯文本', keys: ['Ctrl', 'Shift', 'V'] },
+        { label: '段落内硬换行（不新建段落）', keys: ['Shift', 'Enter'] },
+        { label: '完成代码块/公式块编辑并续写新段', keys: ['Ctrl', 'Enter'] }
+      ]
+    },
+    {
+      cat: 'shortcuts', title: '段落与块级结构',
+      items: [
+        { label: '一级至六级标题（再按退回正文）', keys: ['Ctrl', '1…6'] },
+        { label: '插入 / 转换表格', keys: ['Ctrl', 'T'] },
+        { label: '插入代码块', keys: ['Ctrl', 'Shift', 'K'] },
+        { label: '插入数学公式块', keys: ['Ctrl', 'Shift', 'M'] },
+        { label: '引用块（再按取消引用）', keys: ['Ctrl', 'Shift', 'Q'] },
+        { label: '无序列表', keys: ['Ctrl', 'Shift', ']'] },
+        { label: '有序列表', keys: ['Ctrl', 'Shift', '['] },
+        { label: '列表 / 代码缩进与反缩进', keys: ['Tab'], altKeys: ['Shift', 'Tab'] }
+      ]
+    },
+    {
+      cat: 'shortcuts', title: '行内格式与多媒体',
+      items: [
+        { label: '加粗', keys: ['Ctrl', 'B'] },
+        { label: '斜体', keys: ['Ctrl', 'I'] },
+        { label: '下划线', keys: ['Ctrl', 'U'] },
+        { label: '行内代码', keys: ['Ctrl', 'Shift', '`'] },
+        { label: '删除线', keys: ['Alt', 'Shift', '5'] },
+        { label: '高亮标记', keys: ['Ctrl', 'Shift', 'H'] },
+        { label: '插入或编辑超链接', keys: ['Ctrl', 'K'] },
+        { label: '插入图片地址', keys: ['Ctrl', 'Shift', 'I'] }
+      ]
+    },
+    {
+      cat: 'shortcuts', title: '视图、主题与阅读模式',
+      items: [
+        { label: '切换实时预览 / 源代码模式', keys: ['Ctrl', '/'] },
+        { label: '显示 / 隐藏侧边栏', keys: ['Ctrl', '\\'] },
+        { label: '侧边栏：切换至「大纲」视图', keys: ['Ctrl', 'Shift', '1'] },
+        { label: '侧边栏：切换至「文件」树视图', keys: ['Ctrl', 'Shift', '2'] },
+        { label: '专注模式（弱化非当前段落）', keys: ['F8'] },
+        { label: '打字机模式（光标保持纵向居中）', keys: ['F9'] },
+        { label: '选择外观主题面板', keys: ['Ctrl', 'Shift', 'L'] },
+        { label: '放大 / 缩小 / 重置正文字号', keys: ['Ctrl', '+ / - / 0'], note: '亦支持按住 Ctrl 滚动鼠标滚轮缩放' },
+        { label: '跳至文档顶部 / 底部', keys: ['Ctrl', 'Home / End'] }
+      ]
+    },
+    {
+      cat: 'syntax', title: '块级实时语法触发（行首输入即转换）',
+      items: [
+        { label: '一至六级标题', code: '# 空格 ～ ###### 空格' },
+        { label: '无序列表', code: '- 空格 / * 空格 / + 空格' },
+        { label: '有序列表', code: '1. 空格' },
+        { label: '可勾选任务列表', code: '- [ ] 空格 / - [x] 空格' },
+        { label: '引用块', code: '> 空格' },
+        { label: '交互式语法高亮代码块', code: '```语言 + 回车' },
+        { label: 'Mermaid 实时流程图', code: '```mermaid + 回车' },
+        { label: 'KaTeX 数学公式块（双栏实时预览）', code: '$$ + 回车' },
+        { label: '快速生成表格', code: '| 列1 | 列2 | + 回车' },
+        { label: '水平分割线（兼容中文破折号）', code: '--- 或 —— + 回车' }
+      ]
+    },
+    {
+      cat: 'syntax', title: '行内实时语法触发（闭合定界符即渲染）',
+      items: [
+        { label: '粗体 / 斜体 / 粗斜体', code: '**粗体** · *斜体* · ***粗斜***' },
+        { label: '删除线 / 高亮 / 行内代码', code: '~~删除线~~ · ==高亮== · `代码`' },
+        { label: '行内 LaTeX 数学公式', code: '$E = mc^2$' },
+        { label: '超链接 / 图片', code: '[文本](URL) · ![描述](图片路径)' },
+        { label: '脚注引用与脚注定义', code: '[^1] 与行首 [^1]: 说明' },
+        { label: '中英文括号选区自动包裹', code: '选中文字后按 【 ( 「 《 “ `' }
+      ]
+    },
+    {
+      cat: 'tips', title: '高效写作交互与鼠标技巧',
+      items: [
+        { label: '打开超链接或本地关联 Markdown', code: 'Ctrl + 单击链接', note: '页内标题锚点与脚注引用支持直接点击跳转' },
+        { label: '截图自动落盘', code: 'Ctrl + V 粘贴剪贴板图片', note: '自动存入同目录 <文档名>.assets/ 并插入相对路径' },
+        { label: '智能网址成链', code: '选中文字后 Ctrl + V 粘贴网址', note: '自动将所选文字包装为 [所选文字](网址)' },
+        { label: '修改已渲染格式源码或公式', code: '光标移近文本 / 双击行内公式', note: '光标靠近自动浮现源码定界符；双击公式弹窗编辑' },
+        { label: '表格快捷导航与扩行', code: 'Tab / Shift+Tab / Enter', note: '表尾按 Tab 或 Enter 自动新增一行，顶部带对齐与增删工具条' },
+        { label: '拖放打开或插图', code: '拖入 .md 文件或图片文件', note: '拖入文档直接秒开；编辑中拖入图片直接插入正文' },
+        { label: '定位磁盘文件与查看性能统计', code: '点击底部路径 / 点击底部词数', note: '点击路径在资源管理器定位；点击词数查看行数与存活 DOM 节点' }
+      ]
+    }
+  ];
 
   function formatBytes(bytes) {
     if (!bytes) return '0 B';
@@ -75,9 +184,13 @@
     this.matches = [];
     this.matchPos = -1;
     this.findCase = false;
+    this.findRegex = false;
+    this._nativePrompt = global.prompt;
     this.outline = [];
     this.outlineQuery = '';
     this.filesQuery = '';
+    this.helpCat = 'all';
+    this.helpQuery = '';
     this.formatContext = {};
     this.openMenu = null;
     this._charCount = 0;
@@ -100,8 +213,10 @@
     d.folderName = byId('folder-name'); d.filesFilter = byId('files-filter'); d.filesList = byId('files-list');
     d.findbar = byId('findbar'); d.findInput = byId('find-input'); d.findCount = byId('find-count');
     d.replaceRow = byId('replace-row'); d.replaceInput = byId('replace-input'); d.btnFindCase = byId('btn-find-case');
+    d.btnFindRegex = byId('btn-find-regex');
     d.settings = byId('settings'); d.toast = byId('toast');
     d.floatBar = byId('float-bar'); d.ctxMenu = byId('ctx-menu'); d.statsPopover = byId('stats-popover');
+    d.helpModal = byId('help-modal'); d.helpFilter = byId('help-filter'); d.helpBody = byId('help-body');
     d.stFile = byId('st-file'); d.stPath = byId('st-path'); d.stMode = byId('st-mode');
     d.stBlocks = byId('st-blocks'); d.stChars = byId('st-chars'); d.stWords = byId('st-words');
     d.stRead = byId('st-read'); d.stScroll = byId('st-scroll'); d.dirtyDot = byId('dirty-dot');
@@ -126,7 +241,7 @@
     });
     this.editor = new MF.Editor(this);
 
-    this.bindDialog(); this.bindToolbar(); this.bindMenus(); this.bindContextMenu();
+    this.bindDialog(); this.bindHelp(); this.bindToolbar(); this.bindMenus(); this.bindContextMenu();
     this.bindKeys(); this.bindDrop(); this.bindFind(); this.bindSidebar(); this.bindZoom();
     this.bindSettings(); this.bindPlatform();
 
@@ -139,6 +254,9 @@
     d.recentList.addEventListener('click', function (e) {
       var li = e.target.closest('li[data-path]'); if (li) self.openPath(li.getAttribute('data-path'));
     });
+    if (d.stPath) {
+      d.stPath.addEventListener('click', function () { if (self.filePath) self.revealInFolder(); });
+    }
 
     this.buildThemeMenu();
     this.syncSettingsUI();
@@ -288,6 +406,16 @@
       this._lastOpenMs = performance.now() - t0;
       this.dom.scroller.scrollTop = 0;
       this.virt.setDocument(this.li, this.blocks);
+      if (this.filePath) {
+        try {
+          var scrollMap = JSON.parse(localStorage.getItem('markflow.scroll') || '{}') || {};
+          var savedY = Number(scrollMap[this.filePath]);
+          if (savedY > 0) {
+            this.dom.scroller.scrollTop = savedY;
+            this.virt.render(true);
+          }
+        } catch (e) {}
+      }
       this.dom.welcome.classList.add('hidden');
       this.buildOutline();
       this.updateStatus(true);
@@ -296,7 +424,7 @@
       if (this.filePath) this.loadFolderForPath(this.filePath);
       else this.renderFilesList();
       if (!text) requestAnimationFrame(function () { if (ticket === self._openToken && self.blocks[0]) self.editor.enter(0, { atStart: true }); });
-      this.toast('已打开 ' + this.fileName + ' · ' + this.blocks.length.toLocaleString() + ' 块 · ' + Math.round(this._lastOpenMs) + 'ms');
+      if (text) this.toast('已打开 ' + this.fileName + ' · ' + this.blocks.length.toLocaleString() + ' 块 · ' + Math.round(this._lastOpenMs) + 'ms');
       return true;
     } catch (err) {
       if (ticket === this._openToken) this.toast('无法解析文档：' + (err && err.message || err), 'error');
@@ -425,15 +553,17 @@
     this.dirty = this._revision !== this._savedRevision || !!(this.editor && this.editor.changed);
   };
 
-  App.prototype.save = function () {
+  App.prototype.save = function (opts) {
     if (this._savePromise) return this._savePromise;
     if (!this.filePath) return this.saveAs();
     var self = this;
+    var silent = !!(opts && opts.silent);
     this._savePromise = (async function () {
       var text = self.serialize(); if (text === null) return false;
       var revision = self._revision, savePath = self.filePath;
       var r = await PF.save(savePath, text, self.fileMtime, false);
       if (r && r.code === 'external-modified') {
+        if (silent) return false;
         var choice = await self.showDialog({
           title: '文件已在其他程序中修改', message: '直接保存会覆盖磁盘上的新版本。',
           detail: '建议取消并使用“另存为”保留两个版本；也可以明确选择覆盖。',
@@ -450,7 +580,7 @@
       self._savedRevision = revision; self.syncDirty();
       self.updateTitle(); self.updateStatus();
       if (self.filePath) self.loadFolderForPath(self.filePath);
-      self.toast(self.dirty ? '已保存；此后的修改仍未保存' : '已保存 ' + self.fileName);
+      if (!silent) self.toast(self.dirty ? '已保存；此后的修改仍未保存' : '已保存 ' + self.fileName);
       return true;
     })();
     this.updateChrome();
@@ -708,6 +838,18 @@
       var self = this; clearTimeout(this._findEditT);
       this._findEditT = setTimeout(function () { self.runFind(self.dom.findInput.value); }, 200);
     }
+    this.scheduleAutoSave();
+  };
+
+  App.prototype.scheduleAutoSave = function () {
+    clearTimeout(this._autoSaveT);
+    if (!this.settings.autoSave || !this.filePath || !this.dirty) return;
+    var self = this;
+    this._autoSaveT = setTimeout(function () {
+      if (!self.settings.autoSave || !self.filePath || !self.dirty || self._savePromise || self._modalResolve) return;
+      if (self.editor && self.editor.isEditing()) return;
+      self.save({ silent: true });
+    }, 1800);
   };
 
   App.prototype.undo = function () {
@@ -1070,7 +1212,7 @@
     var readMin = this._wordCount ? Math.max(1, Math.round(this._wordCount / 300)) : 0;
     d.stFile.textContent = this.fileName + (this.dirty ? ' •' : '');
     d.stPath.textContent = this.filePath || '';
-    d.stPath.title = this.filePath || '';
+    d.stPath.title = this.filePath ? (this.filePath + '（点击在文件夹中显示）') : '';
     d.stBlocks.textContent = this.blocks.length.toLocaleString() + ' 块';
     d.stChars.textContent = (this._charCount || 0).toLocaleString() + ' 字符';
     d.stWords.textContent = (this._wordCount || 0).toLocaleString() + ' 词';
@@ -1182,7 +1324,8 @@
       [byId('st-btn-source'), this.mode === 'source'],
       [byId('st-btn-focus'), !!this.settings.focusMode],
       [byId('st-btn-tw'), !!this.settings.typewriter],
-      [byId('st-btn-tb'), this.settings.showToolbar !== false]
+      [byId('st-btn-tb'), this.settings.showToolbar !== false],
+      [byId('st-btn-help'), !!(d.helpModal && !d.helpModal.classList.contains('hidden'))]
     ];
     states.forEach(function (s) {
       if (!s[0]) return;
@@ -1239,6 +1382,15 @@
     if (this.dom.findInput.value) this.runFind(this.dom.findInput.value);
   };
 
+  App.prototype.toggleFindRegex = function () {
+    this.findRegex = !this.findRegex;
+    if (this.dom.btnFindRegex) {
+      this.dom.btnFindRegex.classList.toggle('active', this.findRegex);
+      this.dom.btnFindRegex.setAttribute('aria-pressed', this.findRegex ? 'true' : 'false');
+    }
+    if (this.dom.findInput.value) this.runFind(this.dom.findInput.value);
+  };
+
   App.prototype.closeFind = function () {
     this.dom.findbar.classList.add('hidden'); this.dom.findbar.classList.remove('no-results');
     this.matches = []; this.matchPos = -1; this._findToken++; this.updateChrome();
@@ -1257,8 +1409,19 @@
 
   App.prototype.runFind = function (q) {
     var self = this, token = ++this._findToken;
-    var cs = this.findCase;
+    var cs = this.findCase, useRegex = this.findRegex;
     var needle = cs ? q : q.toLowerCase();
+    var re = null;
+    if (q && useRegex) {
+      try { re = new RegExp(q, cs ? 'g' : 'gi'); }
+      catch (e) {
+        this.matches = []; this.matchPos = -1;
+        this.dom.findCount.textContent = '正则无效';
+        this.dom.findbar.classList.add('no-results');
+        this.dom.findPrev.disabled = true; this.dom.findNext.disabled = true;
+        return;
+      }
+    }
     var blocks = this.blocks, li = this.li, matches = [];
     this.matches = matches; this.matchPos = -1;
     if (!q) { this.updateFindState(true); return; }
@@ -1270,11 +1433,20 @@
       for (; idx < end; idx++) {
         var b = blocks[idx]; if (b.type === 'blank' || b.empty) continue;
         var rawSrc = MF.blockText(li, b);
-        var hay = cs ? rawSrc : rawSrc.toLowerCase();
-        var from = 0, at, occurrence = 0;
-        while ((at = hay.indexOf(needle, from)) >= 0) {
-          matches.push({ idx: idx, offset: at, occurrence: occurrence++ });
-          from = at + Math.max(1, needle.length);
+        if (re) {
+          re.lastIndex = 0;
+          var rm, occ = 0;
+          while ((rm = re.exec(rawSrc)) !== null) {
+            if (!rm[0].length) { re.lastIndex++; if (re.lastIndex > rawSrc.length) break; continue; }
+            matches.push({ idx: idx, offset: rm.index, length: rm[0].length, text: rm[0], occurrence: occ++ });
+          }
+        } else {
+          var hay = cs ? rawSrc : rawSrc.toLowerCase();
+          var from = 0, at, occurrence = 0;
+          while ((at = hay.indexOf(needle, from)) >= 0) {
+            matches.push({ idx: idx, offset: at, length: q.length, text: rawSrc.slice(at, at + q.length), occurrence: occurrence++ });
+            from = at + Math.max(1, needle.length);
+          }
         }
       }
       self.updateFindState(idx >= blocks.length);
@@ -1289,6 +1461,9 @@
   App.prototype.gotoMatch = function () {
     var match = this.matches[this.matchPos]; if (!match) return;
     var idx = match.idx;
+    var matchStr = match.text || this.dom.findInput.value;
+    var matchLen = match.length || this.dom.findInput.value.length;
+    var occForSelect = this.findRegex ? 0 : match.occurrence;
     var active = document.activeElement;
     var keepFocus = active === this.dom.findInput || active === this.dom.replaceInput;
     this.updateFindState(this._findDone);
@@ -1298,15 +1473,15 @@
       if (this.editor.isEditing()) this.editor.commit(false);
       this.editor.lastIndex = idx;
       var richView = this.virt.nodes.get(idx) && this.virt.nodes.get(idx).querySelector('.mf-view');
-      if (richView) this.editor.selectText(richView, this.dom.findInput.value, match.occurrence, false, this.findCase);
+      if (richView) this.editor.selectText(richView, matchStr, occForSelect, false, this.findCase);
       return;
     }
     this.editor.enter(idx, { focus: !keepFocus });
     var el = this.virt.nodes.get(idx), ta = el && (el.querySelector('.mf-code-area') || el.querySelector('.mf-src'));
-    if (ta && ta.classList.contains('mf-src')) ta.setSelectionRange(match.offset, match.offset + this.dom.findInput.value.length);
+    if (ta && ta.classList.contains('mf-src')) ta.setSelectionRange(match.offset, match.offset + matchLen);
     else {
       var view = el && el.querySelector('.mf-view');
-      if (view) this.editor.selectText(view, this.dom.findInput.value, match.occurrence, !keepFocus, this.findCase);
+      if (view) this.editor.selectText(view, matchStr, occForSelect, !keepFocus, this.findCase);
     }
   };
 
@@ -1321,7 +1496,15 @@
     var b = this.blocks[match.idx];
     if (!b) return false;
     var oldRaw = MF.blockText(this.li, b);
-    var newRaw = oldRaw.slice(0, match.offset) + rep + oldRaw.slice(match.offset + q.length);
+    var mLen = match.length != null ? match.length : q.length;
+    var replacement = rep;
+    if (this.findRegex) {
+      try {
+        var singleRe = new RegExp(q, this.findCase ? '' : 'i');
+        replacement = oldRaw.slice(match.offset, match.offset + mLen).replace(singleRe, rep);
+      } catch (_) {}
+    }
+    var newRaw = oldRaw.slice(0, match.offset) + replacement + oldRaw.slice(match.offset + mLen);
     var savedPos = this.matchPos;
     this.applyEdit(match.idx, newRaw);
     this.runFind(q);
@@ -1337,8 +1520,14 @@
     if (!q) return 0;
     if (this.editor.isEditing() && !this.editor.commit(false)) return 0;
     var rep = this.dom.replaceInput.value || '';
-    var escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    var re = new RegExp(escaped, this.findCase ? 'g' : 'gi');
+    var re;
+    try {
+      var pattern = this.findRegex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      re = new RegExp(pattern, this.findCase ? 'g' : 'gi');
+    } catch (e) {
+      this.toast('正则表达式无效：' + e.message, 'error');
+      return 0;
+    }
     var beforeRevision = this._revision;
     var batch = [];
     var totalReplaced = 0;
@@ -1350,7 +1539,7 @@
       var hits = raw.match(re);
       if (!hits || !hits.length) continue;
       totalReplaced += hits.length;
-      var nextRaw = raw.replace(re, function () { return rep; });
+      var nextRaw = this.findRegex ? raw.replace(re, rep) : raw.replace(re, function () { return rep; });
       var anchorId = b.id;
       var nb = this._replaceRange(i, 1, nextRaw);
       if (nb) {
@@ -1466,7 +1655,7 @@
     this.settings.lineWidth = Math.max(560, Math.min(1400, Number(this.settings.lineWidth) || DEFAULTS.lineWidth));
     if (this.settings.clickMode !== 'single' && this.settings.clickMode !== 'double') this.settings.clickMode = DEFAULTS.clickMode;
     if (typeof this.settings.theme !== 'string' || !this.settings.theme) this.settings.theme = DEFAULTS.theme;
-    ['focusMode', 'typewriter', 'showToolbar', 'tables', 'tasks', 'strike', 'autolink', 'mark', 'footnotes', 'math', 'frontmatter', 'html', 'sanitize'].forEach(function (k) {
+    ['autoSave', 'focusMode', 'typewriter', 'showToolbar', 'tables', 'tasks', 'strike', 'autolink', 'mark', 'footnotes', 'math', 'frontmatter', 'html', 'sanitize'].forEach(function (k) {
       if (typeof s[k] === 'boolean') this.settings[k] = s[k]; else this.settings[k] = DEFAULTS[k];
     }, this);
     delete this.settings.gfm;
@@ -1485,6 +1674,7 @@
     byId('set-width').value = this.settings.lineWidth; byId('lw-val').textContent = this.settings.lineWidth + 'px';
     byId('set-click').value = this.settings.clickMode;
     var s = this.settings;
+    if (byId('set-autosave')) byId('set-autosave').checked = !!s.autoSave;
     if (byId('set-focus')) byId('set-focus').checked = !!s.focusMode;
     if (byId('set-typewriter')) byId('set-typewriter').checked = !!s.typewriter;
     if (byId('set-toolbar')) byId('set-toolbar').checked = s.showToolbar !== false;
@@ -1517,6 +1707,7 @@
     byId('set-font').addEventListener('input', function () { self.settings.fontSize = +this.value; byId('fs-val').textContent = this.value + 'px'; self.applySettings(); self.saveSettings(); self.virt.invalidateAll(); });
     byId('set-width').addEventListener('input', function () { self.settings.lineWidth = +this.value; byId('lw-val').textContent = this.value + 'px'; self.applySettings(); self.saveSettings(); self.virt.invalidateAll(); });
     byId('set-click').addEventListener('change', function () { self.settings.clickMode = this.value; self.saveSettings(); });
+    if (byId('set-autosave')) byId('set-autosave').addEventListener('change', function () { self.settings.autoSave = this.checked; self.saveSettings(); if (this.checked) self.scheduleAutoSave(); });
     if (byId('set-focus')) byId('set-focus').addEventListener('change', function () { self.settings.focusMode = this.checked; self.applySettings(); self.saveSettings(); self.updateChrome(); });
     if (byId('set-typewriter')) byId('set-typewriter').addEventListener('change', function () { self.settings.typewriter = this.checked; self.applySettings(); self.saveSettings(); self.updateChrome(); });
     if (byId('set-toolbar')) byId('set-toolbar').addEventListener('change', function () { self.settings.showToolbar = this.checked; self.applySettings(); self.saveSettings(); self.updateChrome(); self.virt.invalidateAll(); });
@@ -1588,6 +1779,17 @@
     byId('modal-title').textContent = opts.title || '';
     byId('modal-message').textContent = opts.message || '';
     byId('modal-detail').textContent = opts.detail || '';
+    var modalInput = byId('modal-input');
+    if (modalInput) {
+      if (opts.input) {
+        modalInput.classList.remove('hidden');
+        modalInput.value = opts.value != null ? String(opts.value) : '';
+        modalInput.placeholder = opts.placeholder || '';
+      } else {
+        modalInput.classList.add('hidden');
+        modalInput.value = '';
+      }
+    }
     var actions = byId('modal-actions'); actions.innerHTML = '';
     this._modalDefault = null;
     (opts.buttons || [{ id: 'cancel', label: '关闭' }]).forEach(function (spec) {
@@ -1601,8 +1803,33 @@
     byId('modal').classList.remove('hidden');
     return new Promise(function (resolve) {
       self._modalResolve = resolve;
-      var focus = actions.querySelector('[data-default]') || actions.querySelector('.primary') || actions.querySelector('button');
-      if (focus) focus.focus();
+      if (opts.input && modalInput) {
+        modalInput.focus();
+        modalInput.select();
+      } else {
+        var focus = actions.querySelector('[data-default]') || actions.querySelector('.primary') || actions.querySelector('button');
+        if (focus) focus.focus();
+      }
+    });
+  };
+  App.prototype.promptInput = function (opts) {
+    if (typeof global.prompt === 'function' && global.prompt !== this._nativePrompt) {
+      return global.prompt(opts.message || opts.title || '', opts.value || '');
+    }
+    return this.showDialog({
+      title: opts.title || '输入',
+      message: opts.message || '',
+      input: true,
+      value: opts.value || '',
+      placeholder: opts.placeholder || '',
+      buttons: [
+        { id: 'cancel', label: '取消' },
+        { id: 'ok', label: '确定', primary: true, default: true }
+      ]
+    }).then(function (choice) {
+      if (choice !== 'ok') return null;
+      var inp = byId('modal-input');
+      return inp ? inp.value : null;
     });
   };
   App.prototype.closeDialog = function (choice) {
@@ -1634,7 +1861,109 @@
     for (var i = 0; i < r.length; i++) h.push('<li data-path="' + MF.escapeHtml(r[i].path) + '"><button type="button" class="recent-item" title="' + MF.escapeHtml(r[i].path) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg><span class="recent-name">' + MF.escapeHtml(r[i].name) + '</span><span class="rpath">' + MF.escapeHtml(r[i].path) + '</span></button></li>');
     this.dom.recentList.innerHTML = h.join('');
   };
-  App.prototype.about = async function () { var info = await PF.info(); this.toast('MarkFlow v2.0 · ' + (info.electron ? 'Electron ' + info.electron : info.platform) + ' · 无文件大小上限'); };
+  App.prototype.revealInFolder = async function () {
+    if (!this.filePath) { this.toast('请先将文档保存到本地磁盘'); return false; }
+    if (!PF.revealInFolder) return false;
+    var r = await PF.revealInFolder(this.filePath);
+    if (r && r.error) { this.toast(r.error, 'error'); return false; }
+    return true;
+  };
+  App.prototype.bindHelp = function () {
+    var self = this, layer = this.dom.helpModal;
+    if (!layer) return;
+    layer.addEventListener('mousedown', function (e) { if (e.target === layer) self.closeHelp(); });
+    layer.addEventListener('click', function (e) {
+      var tab = e.target.closest('[data-help-cat]');
+      if (tab) {
+        self.helpCat = tab.getAttribute('data-help-cat') || 'all';
+        var tabs = layer.querySelectorAll('.help-tab');
+        for (var i = 0; i < tabs.length; i++) {
+          var on = tabs[i] === tab;
+          tabs[i].classList.toggle('active', on);
+          tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+        self.renderHelp();
+      }
+    });
+    layer.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); self.closeHelp(); }
+    });
+    if (this.dom.helpFilter) {
+      this.dom.helpFilter.addEventListener('input', function () {
+        self.helpQuery = this.value.trim().toLowerCase();
+        self.renderHelp();
+      });
+    }
+  };
+  App.prototype.renderHelp = function () {
+    var body = this.dom.helpBody;
+    if (!body) return;
+    var cat = this.helpCat || 'all';
+    var q = this.helpQuery || '';
+    function fmtKeys(arr) {
+      return arr.map(function (k) { return '<kbd>' + MF.escapeHtml(k) + '</kbd>'; }).join('+');
+    }
+    var groupsHtml = [];
+    for (var g = 0; g < HELP_GROUPS.length; g++) {
+      var grp = HELP_GROUPS[g];
+      if (cat !== 'all' && grp.cat !== cat) continue;
+      var rows = [];
+      for (var i = 0; i < grp.items.length; i++) {
+        var it = grp.items[i];
+        var hay = (grp.title + ' ' + it.label + ' ' + (it.note || '') + ' ' + (it.code || '') + ' ' + (it.keys ? it.keys.join('+') : '') + ' ' + (it.altKeys ? it.altKeys.join('+') : '')).toLowerCase();
+        if (q && hay.indexOf(q) < 0) continue;
+        var right = '';
+        if (it.keys) {
+          right = '<span class="help-key">' + fmtKeys(it.keys) + (it.altKeys ? ' / ' + fmtKeys(it.altKeys) : '') + '</span>';
+        } else if (it.code) {
+          right = '<code class="help-code">' + MF.escapeHtml(it.code) + '</code>';
+        }
+        rows.push(
+          '<div class="help-row">' +
+            '<div class="help-label">' + MF.escapeHtml(it.label) + (it.note ? '<span class="help-note">' + MF.escapeHtml(it.note) + '</span>' : '') + '</div>' +
+            right +
+          '</div>'
+        );
+      }
+      if (rows.length) {
+        groupsHtml.push('<section class="help-group"><h3 class="help-group-title">' + MF.escapeHtml(grp.title) + '</h3>' + rows.join('') + '</section>');
+      }
+    }
+    body.innerHTML = groupsHtml.length
+      ? '<div class="help-grid">' + groupsHtml.join('') + '</div>'
+      : '<div class="help-empty">未找到与“' + MF.escapeHtml(this.dom.helpFilter ? this.dom.helpFilter.value : q) + '”匹配的操作或快捷键</div>';
+  };
+  App.prototype.openHelp = function () {
+    var layer = this.dom.helpModal;
+    if (!layer) return false;
+    this.closeMenus();
+    this.closeSettings();
+    this._helpPrevious = document.activeElement;
+    layer.classList.remove('hidden');
+    this.renderHelp();
+    this.updateChrome();
+    if (this.dom.helpFilter) {
+      this.dom.helpFilter.focus();
+      this.dom.helpFilter.select();
+    }
+    return true;
+  };
+  App.prototype.closeHelp = function () {
+    var layer = this.dom.helpModal;
+    if (!layer || layer.classList.contains('hidden')) return false;
+    layer.classList.add('hidden');
+    this.updateChrome();
+    var prev = this._helpPrevious; this._helpPrevious = null;
+    if (prev && prev.isConnected && prev.focus) prev.focus({ preventScroll: true });
+    return true;
+  };
+  App.prototype.toggleHelp = function () {
+    var layer = this.dom.helpModal;
+    if (!layer) return false;
+    return layer.classList.contains('hidden') ? this.openHelp() : this.closeHelp();
+  };
+
+  App.prototype.about = async function () { var info = await PF.info(); this.toast('MarkFlow v' + (info.version || '2.0.1') + ' · ' + (info.electron ? 'Electron ' + info.electron : info.platform) + ' · 无文件大小上限'); };
   App.prototype.aboutLarge = function () { this.toast('虚拟化渲染：仅渲染可视区块（约40个节点）；Fenwick 树增量管理高度；编辑只重排当前区块。'); };
 
   App.prototype.action = function (act) {
@@ -1649,6 +1978,7 @@
       case 'replace': return this.openFind(true);
       case 'toggleReplaceRow': return this.toggleReplaceRow();
       case 'toggleFindCase': return this.toggleFindCase();
+      case 'toggleFindRegex': return this.toggleFindRegex();
       case 'replaceOne': return this.replaceOne();
       case 'replaceAll': return this.replaceAll();
       case 'findNext': return this.findNext();
@@ -1668,6 +1998,7 @@
       case 'copyMarkdown': return this.copySelectionAsMarkdown();
       case 'pastePlain': return this.pasteAsPlainText();
       case 'insertLocalImage': return this.insertLocalImage();
+      case 'revealInFolder': return this.revealInFolder();
       case 'ctxCut': document.execCommand('cut'); return true;
       case 'ctxCopy': document.execCommand('copy'); return true;
       case 'ctxPaste': return this.pasteAsPlainText();
@@ -1691,6 +2022,8 @@
       case 'reload': return this.replaceDocument(function () { global.location.reload(); return true; });
       case 'about': return this.about();
       case 'aboutLarge': return this.aboutLarge();
+      case 'help': case 'shortcuts': return this.toggleHelp();
+      case 'helpClose': return this.closeHelp();
       default:
         if (/^(paragraph|bold|italic|underline|strike|code|link|mark|h[1-6]|list|olist|tasklist|quote|table|codeblock|image|hr|mathblock)$/.test(act)) return this.fmt(act);
     }
@@ -1833,7 +2166,8 @@
       [byKey('k'), fmt('link')],
       [byKey('c', true), function () { self.dispatch('copyMarkdown'); }],
       [function (e) { return mod(e) && e.key === '\\'; }, function () { self.toggleOutline(); }],
-      [function (e) { return mod(e) && e.key === '/'; }, function () { self.toggleSource(); }],
+      [function (e) { return mod(e) && !e.shiftKey && e.key === '/'; }, function () { self.toggleSource(); }],
+      [function (e) { return e.key === 'F1' || (mod(e) && e.shiftKey && (e.key === '?' || e.key === '/' || e.code === 'Slash')); }, function () { self.toggleHelp(); }],
       [byKey('l', true), function () { self.toggleTheme(true); }],
       [function (e) { return e.key === 'F8'; }, function () { self.toggleFocusMode(); }],
       [function (e) { return e.key === 'F9'; }, function () { self.toggleTypewriter(); }],
@@ -1864,6 +2198,7 @@
       [function (e) { return mod(e) && e.code === 'Digit0'; }, function () { self.action('zoomReset'); }],
       [function (e) { return e.key === 'Escape'; }, function () {
         if (self.openMenu) self.closeMenus(true);
+        else if (self.dom.helpModal && !self.dom.helpModal.classList.contains('hidden')) self.closeHelp();
         else if (self.dom.ctxMenu && !self.dom.ctxMenu.classList.contains('hidden')) self.dom.ctxMenu.classList.add('hidden');
         else if (self.dom.statsPopover && !self.dom.statsPopover.classList.contains('hidden')) self.dom.statsPopover.classList.add('hidden');
         else if (!self.dom.findbar.classList.contains('hidden')) self.closeFind();
@@ -1881,7 +2216,7 @@
       var formInput = /^(INPUT|SELECT|TEXTAREA)$/.test(tag) && !isEditorTextarea;
       if (formInput) {
         var mod = e.ctrlKey || e.metaKey, key = (e.key || '').toLowerCase();
-        if (!(e.key === 'F3' || e.key === 'Escape' || (mod && /^(f|h|o|s)$/.test(key)))) return;
+        if (!(e.key === 'F1' || e.key === 'F3' || e.key === 'Escape' || (mod && /^(f|h|o|s)$/.test(key)))) return;
       }
       for (var i = 0; i < map.length; i++) {
         if (map[i][0](e)) { if (!map[i][2]) e.preventDefault(); map[i][1](e); return; }

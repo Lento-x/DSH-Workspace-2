@@ -190,6 +190,13 @@
     this.render(true);
   };
 
+  Virtualizer.prototype._recycle = function (el) {
+    el.remove();
+    el.innerHTML = '';
+    el.removeAttribute('style');
+    if (this.pool.length < 100) this.pool.push(el);
+  };
+
   Virtualizer.prototype.replaceRange = function (blocks, idx, removedCount, inserted) {
     var delta = inserted.length - removedCount;
     if (blocks.length !== this.heights.size + delta) {
@@ -199,7 +206,7 @@
     this.blocks = blocks;
     for (var i = idx; i < idx + removedCount; i++) {
       var el = this.nodes.get(i);
-      if (el) { el.remove(); this.pool.push(el); this.nodes.delete(i); }
+      if (el) { this._recycle(el); this.nodes.delete(i); }
     }
     if (delta !== 0) {
       var shifted = [];
@@ -232,7 +239,8 @@
   };
 
   Virtualizer.prototype.releaseAll = function () {
-    this.nodes.forEach(function (el) { el.remove(); });
+    var self = this;
+    this.nodes.forEach(function (el) { self._recycle(el); });
     this.nodes.clear();
   };
 
@@ -272,7 +280,7 @@
     // 1. Drop everything outside the window.
     var self = this;
     this.nodes.forEach(function (el, idx) {
-      if ((idx < first || idx > last) && !el.classList.contains('mf-editing')) { el.remove(); self.pool.push(el); self.nodes.delete(idx); }
+      if ((idx < first || idx > last) && !el.classList.contains('mf-editing')) { self._recycle(el); self.nodes.delete(idx); }
     });
 
     // 2. Create the missing nodes first, so all writes happen before any reads.

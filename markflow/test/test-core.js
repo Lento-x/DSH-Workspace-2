@@ -161,6 +161,9 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   ok('script escaped', !/<script/i.test(I.render('<script>alert(1)</script>')), I.render('<script>alert(1)</script>'));
   ok('onerror stripped', !/onerror/i.test(I.render('<img src=x onerror=alert(1)>')), I.render('<img src=x onerror=alert(1)>'));
   ok('js: url neutralised', !/javascript:/i.test(I.render('[x](javascript:alert(1))')));
+  ok('html entity js: url neutralised', !/javascript|&#x6a;/i.test(I.render('<a href="&#x6a;avascript:alert(1)">x</a>')), I.render('<a href="&#x6a;avascript:alert(1)">x</a>'));
+  ok('data:image/svg+xml neutralised', I.safeUrl('data:image/svg+xml,<svg onload=alert(1)>') === '#');
+  ok('data:image/png allowed', I.safeUrl('data:image/png;base64,AAAA') !== '#');
   ok('iframe escaped', !/<iframe/i.test(I.render('<iframe src=x></iframe>')));
   ok('benign div survives', I.render('<div class="k">v</div>').includes('<div class="k">'));
   ok('baseUrl resolves relative img',
@@ -257,6 +260,8 @@ ok('crlf line has no CR', crlf.li.get(0) === '# a', JSON.stringify(crlf.li.get(0
   const rawHtml = R('<div onclick="x()">hi</div>\n');
   ok('benign html kept', rawHtml.includes('<div'), rawHtml);
   ok('html onclick stripped', !/onclick/i.test(rawHtml), rawHtml);
+  const entityJsHtml = R('<a href="&#106;avascript:alert(1)">click</a>\n');
+  ok('html block entity js: neutralised', !/&#106;|javascript/i.test(entityJsHtml), entityJsHtml);
   const scriptHtml = R('<script>alert(1)</script>\n');
   ok('script block escaped', !/<script/i.test(scriptHtml), scriptHtml);
 

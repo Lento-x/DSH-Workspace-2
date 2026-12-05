@@ -8,22 +8,66 @@ if (process.env.ELECTRON_RUN_AS_NODE) {
   child.on('exit', (code) => process.exit(code == null ? 0 : code));
   return;
 }
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { registerHandlers, getRecent } = require('./handlers');
 
 let win = null;
+let pendingOpenPath = null;
 const isMac = process.platform === 'darwin';
 const isSmoke = process.argv.includes('--smoke');
 if (isSmoke) { app.commandLine.appendSwitch('no-sandbox'); app.commandLine.appendSwitch('disable-gpu'); }
 
+function resolveArgPath(argv, cwd) {
+  const f = (argv || []).slice(1).find(a => a && !a.startsWith('-') && /\.(md|markdown|mdown|mkd|mkdn|mdx|txt)$/i.test(a));
+  if (!f) return null;
+  try { return path.isAbsolute(f) ? f : path.resolve(cwd || process.cwd(), f); }
+  catch (_) { return f; }
+}
+
+function winStateFile() { return path.join(app.getPath('userData'), 'window-state.json'); }
+function loadWindowState() {
+  const fallback = { width: 1240, height: 840 };
+  try {
+    const s = JSON.parse(fs.readFileSync(winStateFile(), 'utf8'));
+    if (!s || typeof s !== 'object') return fallback;
+    const width = Math.max(720, Number(s.width) || 1240);
+    const height = Math.max(480, Number(s.height) || 840);
+    const out = { width, height, maximized: !!s.maximized };
+    if (Number.isFinite(s.x) && Number.isFinite(s.y)) {
+      const displays = screen.getAllDisplays();
+      const visible = displays.some(d => {
+        const b = d.workArea || d.bounds;
+        return s.x + width > b.x + 40 && s.x < b.x + b.width - 40 && s.y + height > b.y + 40 && s.y < b.y + b.height - 40;
+      });
+      if (visible) { out.x = Math.round(s.x); out.y = Math.round(s.y); }
+    }
+    return out;
+  } catch (_) { return fallback; }
+}
+function saveWindowState(w) {
+  if (!w || w.isDestroyed() || isSmoke) return;
+  try {
+    const maximized = w.isMaximized();
+    const b = maximized ? (w._normalBounds || w.getNormalBounds()) : w.getBounds();
+    fs.mkdirSync(path.dirname(winStateFile()), { recursive: true });
+    fs.writeFileSync(winStateFile(), JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized }));
+  } catch (_) {}
+}
+
+app.on('open-file', (e, filePath) => {
+  e.preventDefault();
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('open-path', filePath);
+  else pendingOpenPath = filePath;
+});
+
 const gotLock = isSmoke ? true : app.requestSingleInstanceLock();
 if (!gotLock) { app.quit(); }
 else {
-  app.on('second-instance', (e, argv) => {
+  app.on('second-instance', (e, argv, workingDir) => {
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
-    const f = argv.slice(1).find(a => /\.(md|markdown|mdown|mkd|mdx|txt)$/i.test(a));
+    const f = resolveArgPath(argv, workingDir);
     if (f && win) win.webContents.send('open-path', f);
   });
 
@@ -39,21 +83,38 @@ else {
 app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 
 function createWindow() {
-  win = new BrowserWindow({
-    width: 1240, height: 840, minWidth: 720, minHeight: 480,
+  const state = loadWindowState();
+  const winOpts = {
+    width: state.width, height: state.height, minWidth: 720, minHeight: 480,
     backgroundColor: '#ffffff', title: 'MarkFlow', show: false,
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false
     }
-  });
-  let allowClose = false, closePending = false;
+  };
+  if (state.x !== undefined && state.y !== undefined) { winOpts.x = state.x; winOpts.y = state.y; }
+  win = new BrowserWindow(winOpts);
+  let allowClose = false, closePending = false, saveStateTimer = null;
+  const scheduleStateSave = () => {
+    if (!win || win.isDestroyed()) return;
+    if (!win.isMaximized() && !win.isMinimized()) win._normalBounds = win.getBounds();
+    clearTimeout(saveStateTimer);
+    saveStateTimer = setTimeout(() => saveWindowState(win), 250);
+  };
+  win.on('resize', scheduleStateSave);
+  win.on('move', scheduleStateSave);
+  win.on('maximize', scheduleStateSave);
+  win.on('unmaximize', scheduleStateSave);
   win.loadFile(path.join(__dirname, '..', 'index.html'));
   win.once('ready-to-show', () => {
+    if (state.maximized) win.maximize();
     win.show();
-    const f = process.argv.slice(1).find(a => /\.(md|markdown|mdown|mkd|mdx|txt)$/i.test(a) && !a.startsWith('-'));
-    if (f) win.webContents.send('open-path', f);
+  });
+  win.webContents.once('did-finish-load', () => {
+    const f = pendingOpenPath || resolveArgPath(process.argv, process.cwd());
+    pendingOpenPath = null;
+    if (f && win && !win.isDestroyed()) win.webContents.send('open-path', f);
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url);
@@ -65,6 +126,7 @@ function createWindow() {
     e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url);
   });
   win.on('close', async (e) => {
+    saveWindowState(win);
     if (!win || allowClose) return;
     e.preventDefault();
     if (closePending) return;
@@ -109,6 +171,7 @@ function buildMenu() {
         { type: 'separator' },
         { label: '保存', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
         { label: '另存为…', accelerator: 'CmdOrCtrl+Shift+S', click: () => send('saveAs') },
+        { label: '在文件夹中显示', click: () => send('revealInFolder') },
         { type: 'separator' },
         { label: '导出 HTML…', click: () => send('exportHtml') },
         { label: '导出 PDF…', click: () => send('exportPdf') },
@@ -194,6 +257,8 @@ function buildMenu() {
     },
     {
       label: '帮助(&H)', submenu: [
+        { label: '操作指南与快捷键…', accelerator: 'F1', click: () => send('help') },
+        { type: 'separator' },
         { label: '关于 MarkFlow', click: () => send('about') },
         { label: '大文件设计说明', click: () => send('aboutLarge') }
       ]

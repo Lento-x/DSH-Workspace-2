@@ -82,9 +82,14 @@
       if (self.rich) {
         var view = e.target && e.target.closest ? e.target.closest('.mf-view') : null;
         if (view && self.blockIndexFrom(view) === self.editing) {
-          self.handleLiveTriggers(view);
-          self.markChanged();
-          self.keepTypewriterScroll();
+          requestAnimationFrame(function () {
+            if (self.composing || !self.rich || self.blockIndexFrom(view) !== self.editing) return;
+            self.handleLiveTriggers(view);
+            if (self.editing >= 0 && self.rich) {
+              self.markChanged();
+              self.keepTypewriterScroll();
+            }
+          });
         }
       }
     });
@@ -510,13 +515,18 @@
     }
   };
 
-  Editor.prototype.editInlineMath = function (mathEl) {
+  Editor.prototype.editInlineMath = async function (mathEl) {
     var idx = this.blockIndexFrom(mathEl);
     if (idx < 0) return;
     if (idx !== this.editing) this.enter(idx);
     var ann = mathEl.querySelector && mathEl.querySelector('annotation[encoding="application/x-tex"]');
     var currentTex = mathEl.getAttribute('data-mf-tex') || (ann ? ann.textContent : mathEl.textContent) || '';
-    var nextTex = global.prompt('编辑行内 LaTeX 公式（无需输入 $）：', currentTex.trim());
+    var nextTex = await this.app.promptInput({
+      title: '编辑行内公式',
+      message: '输入 LaTeX 公式（无需输入外侧 $）：',
+      value: currentTex.trim(),
+      placeholder: '例如 E = mc^2'
+    });
     if (nextTex === null) return;
     var trimmed = nextTex.trim();
     var view = this.activeView();
@@ -1050,6 +1060,7 @@
       this.app.dirty = true;
       this.app.updateTitle();
     }
+    if (this.app.scheduleAutoSave) this.app.scheduleAutoSave();
     this.app.virt.invalidate(this.editing);
     this.scheduleContext();
   };
@@ -1791,21 +1802,37 @@
         var anchorNode = range.commonAncestorContainer;
         var anchorEl = anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement;
         var existing = anchorEl && anchorEl.closest ? anchorEl.closest('a') : null;
-        var url = global.prompt('链接地址', existing ? this.linkUrl(existing) : 'https://');
-        if (url === null) return true;
-        if (existing) {
-          this.setLinkUrl(existing, url);
-          var linkRange = document.createRange(); linkRange.selectNodeContents(existing);
-          var linkSel = global.getSelection(); linkSel.removeAllRanges(); linkSel.addRange(linkRange);
-        } else if (collapsed) {
-          var a = this.insertInline(range, 'a', 'mf-link', true);
-          this.setLinkUrl(a, url); a.textContent = url;
-          var afterLink = document.createRange(); afterLink.setStartAfter(a); afterLink.collapse(true);
-          var linkSelection = global.getSelection(); linkSelection.removeAllRanges(); linkSelection.addRange(afterLink);
-        } else {
-          this.exec('createLink', url);
-        }
-        break;
+        var savedRange = range.cloneRange();
+        var self = this;
+        var applyLinkUrl = function (url) {
+          if (url === null || !view.isConnected) return;
+          if (self.editing < 0) self.enter(idx);
+          view.focus({ preventScroll: true });
+          self.restoreRange(view, savedRange);
+          if (existing && existing.isConnected) {
+            self.setLinkUrl(existing, url);
+            var linkRange = document.createRange(); linkRange.selectNodeContents(existing);
+            var linkSel = global.getSelection(); linkSel.removeAllRanges(); linkSel.addRange(linkRange);
+          } else if (collapsed) {
+            var a = self.insertInline(savedRange, 'a', 'mf-link', true);
+            self.setLinkUrl(a, url); a.textContent = url;
+            var afterLink = document.createRange(); afterLink.setStartAfter(a); afterLink.collapse(true);
+            var linkSelection = global.getSelection(); linkSelection.removeAllRanges(); linkSelection.addRange(afterLink);
+          } else {
+            self.exec('createLink', url);
+          }
+          self.normalizeRichView(view);
+          self.markChanged();
+        };
+        var linkRes = this.app.promptInput({
+          title: existing ? '编辑超链接' : '插入超链接',
+          message: '请输入链接地址（支持 https://、mailto: 或本地相对路径）：',
+          value: existing ? this.linkUrl(existing) : 'https://',
+          placeholder: 'https://example.com'
+        });
+        if (linkRes && typeof linkRes.then === 'function') linkRes.then(applyLinkUrl);
+        else applyLinkUrl(linkRes);
+        return true;
       }
       case 'paragraph': this.exec('formatBlock', '<p>'); break;
       case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6': {
@@ -1835,10 +1862,27 @@
       case 'table': this.exec('insertHTML', this.tableHtml(selected)); break;
       case 'mathblock': this.exec('insertHTML', '<div class="mf-math-block mf-math-raw" data-mf-math="1" data-mf-tex="' + MF.escapeHtml(selected || '公式') + '">' + MF.escapeHtml(selected || '公式') + '</div><p><br></p>'); break;
       case 'image': {
-        var src = global.prompt('图片地址（支持本地相对路径或 https://）：', 'https://');
-        if (src === null) return true;
-        this.exec('insertHTML', '<img class="mf-img" src="' + MF.escapeHtml(src) + '" alt="' + MF.escapeHtml(selected || '图片') + '">');
-        break;
+        var savedImgRange = range.cloneRange();
+        var selfImg = this;
+        var applyImgSrc = function (src) {
+          if (src === null || !view.isConnected) return;
+          if (selfImg.editing < 0) selfImg.enter(idx);
+          view.focus({ preventScroll: true });
+          selfImg.restoreRange(view, savedImgRange);
+          var resolvedImg = MF.inline.resolveUrl(src, selfImg.app.renderOpts());
+          selfImg.exec('insertHTML', '<img class="mf-img" src="' + MF.escapeHtml(resolvedImg) + '" alt="' + MF.escapeHtml(selected || '图片') + '">');
+          selfImg.normalizeRichView(view);
+          selfImg.markChanged();
+        };
+        var imgRes = this.app.promptInput({
+          title: '插入图片',
+          message: '图片地址（支持本地相对路径或 https://；也可使用右键菜单选择本地图片）：',
+          value: 'https://',
+          placeholder: 'https://example.com/image.png'
+        });
+        if (imgRes && typeof imgRes.then === 'function') imgRes.then(applyImgSrc);
+        else applyImgSrc(imgRes);
+        return true;
       }
       case 'hr': {
         range.collapse(false);
@@ -2128,14 +2172,21 @@
     var anchor = sel && sel.anchorNode;
     var anchorEl = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
 
-    // Smart wrap when text is selected and user types *, `, ~, =, $
+    // Smart wrap when text is selected and user types *, `, ~, =, $ or CJK/ASCII brackets
     if (sel && !sel.isCollapsed && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
-      var pairMap = { '*': '*', '`': '`', '~': '~', '=': '=', '$': '$' };
-      if (pairMap[e.key] && !(anchorEl && anchorEl.closest('code'))) {
+      if (!(anchorEl && anchorEl.closest('code'))) {
         var rWrap = sel.getRangeAt(0);
         if (e.key === '`') {
           e.preventDefault();
           this.insertInline(rWrap, 'code', 'mf-code', true);
+          this.markChanged();
+          return;
+        }
+        var bracketPairs = { '(': ')', '[': ']', '{': '}', '"': '"', '（': '）', '【': '】', '《': '》', '「': '」', '『': '』', '“': '”' };
+        if (bracketPairs[e.key]) {
+          e.preventDefault();
+          var wrappedText = e.key + rWrap.toString() + bracketPairs[e.key];
+          this.exec('insertText', wrappedText);
           this.markChanged();
           return;
         }
@@ -2392,8 +2443,8 @@
         this.enter(mIdx, { atStart: true });
         return true;
       }
-      // --- / *** / ___ -> Horizontal Rule + new empty paragraph below
-      if (/^(?:---|___|\*\*\*)$/.test(fullLine)) {
+      // --- / *** / ___ / ——— -> Horizontal Rule + new empty paragraph below
+      if (/^(?:---|___|\*\*\*|——+|—{2,})$/.test(fullLine)) {
         e.preventDefault();
         var hrIdx = this.editing;
         this.editing = -1; this.rich = false; this.changed = false;
